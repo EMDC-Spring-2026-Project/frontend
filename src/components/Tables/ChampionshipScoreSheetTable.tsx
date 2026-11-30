@@ -39,6 +39,7 @@ import { presentationQuestions } from "../../data/presentationQuestions";
 import { generalPenaltiesQuestions } from "../../data/generalPenaltiesQuestions";
 import { runPenaltiesQuestions } from "../../data/runPenaltiesQuestions";
 import toast from "react-hot-toast";
+import { syncFromServer, type ServerSnapshot } from "../../utils/syncFromServer";
 
 /**
  * Props that control which sheet to load and how to render it
@@ -128,13 +129,14 @@ export default function ChampionshipScoreSheetTable({
   };
 
 
+  const formSync = React.useRef<ServerSnapshot<typeof formData>>(null);
   /**
    * When scoreSheet data arrives:
    * populate formData with existing values from the database
    */
   useEffect(() => {
     if (scoreSheet) {
-      setFormData({
+      syncFromServer(formSync, scoreSheet.id, {
         1: scoreSheet.field1,
         2: scoreSheet.field2,
         3: scoreSheet.field3,
@@ -153,12 +155,14 @@ export default function ChampionshipScoreSheetTable({
         16: scoreSheet.field16,
         17: scoreSheet.field17,
         18: scoreSheet.field18,
-      });
+      }, setFormData);
     } else {
+      formSync.current = null;
       setFormData({});
     }
   }, [scoreSheet]);
 
+  const penaltySync = React.useRef<ServerSnapshot<typeof penaltyState>>(null);
   /**
    * Initialize penalty state from scoresheet data
    */
@@ -185,8 +189,9 @@ export default function ChampionshipScoreSheetTable({
         runPenaltyFieldIndex++;
       });
       
-      setPenaltyState(initialPenaltyState);
+      syncFromServer(penaltySync, scoreSheet.id, initialPenaltyState, setPenaltyState);
     } else {
+      penaltySync.current = null;
       setPenaltyState({});
     }
   }, [scoreSheet]);
@@ -203,7 +208,7 @@ export default function ChampionshipScoreSheetTable({
     },
     []
   );
-  const { restored, markSaved, discardDraft } = useScoreDraft({
+  const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: judgeId && teamId ? `${judgeId}:${teamId}:${sheetType}` : null,
     ready: loadStatus === "ready" && !!scoreSheet,
     values: draftValues,
@@ -328,11 +333,12 @@ export default function ChampionshipScoreSheetTable({
       runPenaltyFieldIndex++;
     });
 
+    const markSent = startSave();
     updateScores({
       id: scoreSheet.id,
       ...allFields,
     })
-      .then(markSaved)
+      .then(markSent)
       .catch(() => {
         // updateScores already shows the error toast; the draft is kept.
       });
@@ -428,13 +434,14 @@ export default function ChampionshipScoreSheetTable({
         runPenaltyFieldIndex++;
       });
 
+      const markSent = startSave();
       await submitScoreSheet({
         id: scoreSheet.id,
         isSubmitted: true,
         sheetType: sheetType,
         ...allFields,
       });
-      markSaved();
+      markSent();
       
      
       setOpenAreYouSure(false);

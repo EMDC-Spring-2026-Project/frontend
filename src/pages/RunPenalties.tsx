@@ -12,7 +12,7 @@ import {
   Stack,
   Divider,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuthStore } from "../store/primary_stores/authStore";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTeamStore } from "../store/primary_stores/teamStore";
@@ -27,6 +27,7 @@ import DraftRestoredNotice from "../components/DraftRestoredNotice";
 import { ScoreSheet } from "../types";
 import PenaltyCategory from "../components/PenaltyCategory";
 import toast from "react-hot-toast";
+import { syncFromServer, type ServerSnapshot } from "../utils/syncFromServer";
 
 export default function Penalties() {
   // Stores & routing
@@ -94,6 +95,7 @@ export default function Penalties() {
     }
   }, [parsedTeamId, parsedJudgeId, fetchScoreSheetWithData, setScoreSheet]);
 
+  const penaltySync = useRef<ServerSnapshot<typeof penaltyState>>(null);
   // Populate local state from scoreSheet.
   // NOTE: fields are point values, so to get occurrences we divide by the per-occurrence point value.
   useEffect(() => {
@@ -120,14 +122,15 @@ export default function Penalties() {
           }
         }
       }
-      setPenaltyState(newPenaltyState);
+      syncFromServer(penaltySync, scoreSheet.id, newPenaltyState, setPenaltyState);
     } else {
+      penaltySync.current = null;
       setPenaltyState({});
     }
   }, [scoreSheet]);
 
   // Keep ticked-but-unsaved penalties across a refresh (#11)
-  const { restored, markSaved, discardDraft } = useScoreDraft({
+  const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: sheetKey,
     ready: !!sheetKey && loadedSheetKey === sheetKey && !!scoreSheet,
     values: penaltyState,
@@ -158,11 +161,12 @@ export default function Penalties() {
     if (scoreSheet) {
       const penalties = calculatePenalties();
       try {
+        const markSent = startSave();
         await updateScores({
           id: scoreSheet.id,
           ...penalties,
         });
-        markSaved();
+        markSent();
       } catch {
         // updateScores already shows the error toast; the draft is kept.
       }
@@ -176,13 +180,14 @@ export default function Penalties() {
     try {
       if (scoreSheet) {
         const penalties = calculatePenalties();
+        const markSent = startSave();
         await submitScoreSheet({
           id: scoreSheet.id,
           sheetType: scoreSheet.sheetType,
           isSubmitted: true,
           ...penalties,
         });
-        markSaved();
+        markSent();
       }
       setOpenAreYouSure(false);
       

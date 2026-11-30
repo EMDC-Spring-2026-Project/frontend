@@ -21,7 +21,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import theme from "../../theme";
 import { useNavigate } from "react-router-dom";
 import { useScoreSheetStore } from "../../store/primary_stores/scoreSheetStore";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useScoreSheetLoader } from "../../utils/useScoreSheetLoader";
 import BulkScoreLoadError from "./BulkScoreLoadError";
 import { useScoreDraft } from "../../utils/useScoreDraft";
@@ -33,6 +33,7 @@ import AreYouSureModal from "../Modals/AreYouSureModal";
 import ScoreInput from "../ScoreInput";
 import { useFieldErrors } from "../../utils/useFieldErrors";
 import toast from "react-hot-toast";
+import { syncFromServer, type ServerSnapshot } from "../../utils/syncFromServer";
 
 type IScoreSheetTableProps = {
   sheetType: number;
@@ -84,9 +85,10 @@ export default function ScoreSheetTable({
     9: undefined,
   });
 
+  const formSync = useRef<ServerSnapshot<typeof formData>>(null);
   useEffect(() => {
     if (scoreSheet) {
-      setFormData({
+      syncFromServer(formSync, scoreSheet.id, {
         1: scoreSheet.field1,
         2: scoreSheet.field2,
         3: scoreSheet.field3,
@@ -96,14 +98,15 @@ export default function ScoreSheetTable({
         7: scoreSheet.field7,
         8: scoreSheet.field8,
         9: scoreSheet.field9,
-      });
+      }, setFormData);
     } else {
+      formSync.current = null;
       setFormData({});
     }
   }, [scoreSheet]);
 
   // Keep typed-but-unsaved scores across a refresh (#11)
-  const { restored, markSaved, discardDraft } = useScoreDraft({
+  const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: judgeId && teamId ? `${judgeId}:${teamId}:${sheetType}` : null,
     ready: loadStatus === "ready" && !!scoreSheet,
     values: formData,
@@ -145,16 +148,17 @@ export default function ScoreSheetTable({
         formData[9] !== undefined ? formData[9]?.toString() : undefined,
     };
 
+    const markSent = startSave();
     try {
       await updateScores(scoreData);
-      markSaved();
+      markSent();
    
       // no navigation, no reload
     } catch (err) {
       console.error("Error saving scoresheet:", err);
 
     }
-  }, [scoreSheet, formData, updateScores, hasFieldErrors, markSaved]);
+  }, [scoreSheet, formData, updateScores, hasFieldErrors, startSave]);
 
   const allFieldsFilled = () => {
     const allFilled = Object.keys(formData).every((key) => {
@@ -209,6 +213,7 @@ export default function ScoreSheetTable({
   }
   setIsSubmitting(true);
   try {
+    const markSent = startSave();
     await submitScoreSheet({
       id: scoreSheet.id,
       isSubmitted: true,
@@ -223,7 +228,7 @@ export default function ScoreSheetTable({
       field8: formData[8],
       field9: formData[9]?.toString(),
     });
-    markSaved();
+    markSent();
     setOpenAreYouSure(false);
     setTimeout(() => {
       navigate(-1);

@@ -203,7 +203,7 @@ export default function MultiTeamPenaltyTable({
   }, [loadedSheets, penalties]);
 
   // Keep ticked-but-unsaved penalties across a refresh (#11)
-  const { restored, markSaved, discardDraft } = useScoreDraft({
+  const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: judgeId ? `multi-penalty:${judgeId}:${contestId}:${sheetType}` : null,
     ready: currentLoad?.state === "ready" && !!loadedSheets,
     values: penaltyState,
@@ -289,8 +289,9 @@ export default function MultiTeamPenaltyTable({
     });
 
     if (updatedSheets.length > 0) {
+      const markSent = startSave();
       await updateMultipleScores(updatedSheets);
-      markSaved();
+      markSent();
       toast.success("Scores saved successfully!");
 
       if (judgeId) {
@@ -310,7 +311,8 @@ export default function MultiTeamPenaltyTable({
 
     filteredTeams.forEach((team) => {
       const sheet = multipleScoreSheets.find((s) => s.teamId === team.id);
-      if (sheet) {
+      // On a retry, only send the teams that didn't go through last time.
+      if (sheet && !sheet.isSubmitted) {
         updatedSheets.push({
           id: sheet.id,
           sheetType,
@@ -323,8 +325,9 @@ export default function MultiTeamPenaltyTable({
     if (updatedSheets.length > 0) {
       setIsSubmitting(true);
       try {
+        const markSent = startSave();
         await submitMultipleScoreSheets(updatedSheets);
-        markSaved();
+        markSent();
 
         if (judgeId) {
           fetchScoreSheetsByJudge(judgeId).catch(() => {});

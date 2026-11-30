@@ -444,7 +444,13 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
               multipleScoreSheets: currentSheets.map((sheet) => {
                 const update = scoreSheets.find((s) => s.id === sheet.id);
                 if (!update) return sheet;
-                return { ...sheet, ...update, isSubmitted: submittedIds.has(sheet.id) };
+                // A sheet the server already confirmed stays submitted, even if a
+                // later retry of it fails.
+                return {
+                  ...sheet,
+                  ...update,
+                  isSubmitted: submittedIds.has(sheet.id) || Boolean(sheet.isSubmitted),
+                };
               }),
             });
           }

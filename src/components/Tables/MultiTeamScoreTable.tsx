@@ -248,7 +248,7 @@ export default function MultiTeamScoreSheet({
   const draftKey = judgeId && teamIds.length
     ? `multi:${judgeId}:${sheetType}:${[...teamIds].sort((a, b) => a - b).join(",")}`
     : null;
-  const { restored, markSaved, discardDraft } = useScoreDraft({
+  const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey,
     ready: loadState === "ready" && !!multipleScoreSheets,
     values: formData,
@@ -299,8 +299,9 @@ export default function MultiTeamScoreSheet({
     }
 
     if (updatedSheets.length > 0) {
+      const markSent = startSave();
       await updateMultipleScores(updatedSheets);
-      markSaved();
+      markSent();
       toast.success("Scores saved successfully!");
 
       if (judgeId) {
@@ -318,6 +319,7 @@ export default function MultiTeamScoreSheet({
     judgeId,
     fetchScoreSheetsByJudge,
     hasFieldErrors,
+    startSave,
   ]);
 
   const allFieldsFilled = useMemo(() => {
@@ -349,7 +351,8 @@ export default function MultiTeamScoreSheet({
 
     for (const team of filteredTeams) {
       const sheet = teamToSheetMap.get(team.id);
-      if (sheet && formData[team.id]) {
+      // On a retry, only send the teams that didn't go through last time.
+      if (sheet && formData[team.id] && !sheet.isSubmitted) {
         updatedSheets.push({
           id: sheet.id,
           sheetType,
@@ -371,8 +374,9 @@ export default function MultiTeamScoreSheet({
     setIsSubmitting(true);
     try {
       if (updatedSheets.length > 0) {
+        const markSent = startSave();
         await submitMultipleScoreSheets(updatedSheets);
-        markSaved();
+        markSent();
 
         if (judgeId) {
           fetchScoreSheetsByJudge(judgeId).catch(() => {});
@@ -394,6 +398,7 @@ export default function MultiTeamScoreSheet({
     teamToSheetMap,
     sheetType,
     submitMultipleScoreSheets,
+    startSave,
     judgeId,
     fetchScoreSheetsByJudge,
     navigate,

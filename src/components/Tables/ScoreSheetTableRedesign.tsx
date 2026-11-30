@@ -21,7 +21,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import theme from "../../theme";
 import { useNavigate } from "react-router-dom";
 import { useScoreSheetStore } from "../../store/primary_stores/scoreSheetStore";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CircularProgress from "@mui/material/CircularProgress";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckIcon from "@mui/icons-material/Check";
@@ -33,6 +33,7 @@ import BulkScoreLoadError from "./BulkScoreLoadError";
 import { useScoreDraft } from "../../utils/useScoreDraft";
 import DraftRestoredNotice from "../DraftRestoredNotice";
 import { useFieldErrors } from "../../utils/useFieldErrors";
+import { syncFromServer, type ServerSnapshot } from "../../utils/syncFromServer";
 
 type IScoreSheetTableProps = {
   sheetType: number;
@@ -84,9 +85,10 @@ export default function ScoreSheetTableRedesign({
     8: undefined,
   });
 
+  const formSync = useRef<ServerSnapshot<typeof formData>>(null);
   useEffect(() => {
     if (scoreSheet) {
-      setFormData({
+      syncFromServer(formSync, scoreSheet.id, {
         1: scoreSheet.field1,
         2: scoreSheet.field2,
         3: scoreSheet.field3,
@@ -95,8 +97,9 @@ export default function ScoreSheetTableRedesign({
         6: scoreSheet.field6,
         7: scoreSheet.field7,
         8: scoreSheet.field9,
-      });
+      }, setFormData);
     } else {
+      formSync.current = null;
       setFormData({});
     }
   }, [scoreSheet]); // Removed judgeId, teamId as they're not needed for form data updates
@@ -115,7 +118,7 @@ export default function ScoreSheetTableRedesign({
   }, [clearScoreSheet]);
 
   // Keep typed-but-unsaved scores across a refresh (#11)
-  const { restored, markSaved, discardDraft } = useScoreDraft({
+  const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: judgeId && teamId ? `${judgeId}:${teamId}:${sheetType}` : null,
     ready: loadStatus === "ready" && !!scoreSheet,
     values: formData,
@@ -141,6 +144,7 @@ export default function ScoreSheetTableRedesign({
       toast.error("This scoresheet isn't loaded, so nothing was saved.");
       return;
     }
+    const markSent = startSave();
     updateScores({
       id: scoreSheet.id,
       field1: formData[1],
@@ -154,7 +158,7 @@ export default function ScoreSheetTableRedesign({
       // (the backend ignores field8 on redesign sheets).
       field9: formData[8]?.toString(),
     })
-      .then(markSaved)
+      .then(markSent)
       .catch(() => {
         // updateScores already shows the error toast; the draft is kept.
       });
@@ -217,6 +221,7 @@ export default function ScoreSheetTableRedesign({
     }
     setIsSubmitting(true);
     try {
+      const markSent = startSave();
       await submitScoreSheet({
         id: scoreSheet.id,
         isSubmitted: true,
@@ -230,7 +235,7 @@ export default function ScoreSheetTableRedesign({
         field7: formData[7],
         field9: formData[8]?.toString(),
       });
-      markSaved();
+      markSent();
       setOpenAreYouSure(false);
       
       // Small delay to ensure toast is visible before navigation

@@ -58,7 +58,7 @@ function normalize(value: unknown): unknown {
   }
   return value;
 }
-const fingerprint = (value: unknown) => JSON.stringify(normalize(value) ?? null);
+export const fingerprint = (value: unknown) => JSON.stringify(normalize(value) ?? null);
 
 type Options<T> = {
   /** Identifies the sheet, e.g. `${judgeId}:${teamId}:${sheetType}`. Null while unknown. */
@@ -125,12 +125,25 @@ export function useScoreDraft<T>({ draftKey, ready, values, setValues, disabled 
     else writeDraft(storageKey, values);
   }, [values, storageKey, disabled]);
 
-  /** Call after the server confirms a Save or Submit. */
-  const markSaved = useCallback(() => {
-    savedFingerprint.current = fingerprint(valuesRef.current);
-    savedValues.current = valuesRef.current;
-    if (storageKey) removeDraft(storageKey);
-    setRestored(false);
+  /**
+   * Call right before sending a Save or Submit. It remembers the values being
+   * sent and returns a function to call once the server confirms them. Edits
+   * typed while the request was in flight stay in the draft.
+   */
+  const startSave = useCallback(() => {
+    const sent = valuesRef.current;
+    const key = storageKey;
+    return () => {
+      if (key !== activeKey.current) return; // the judge moved to another sheet
+      savedFingerprint.current = fingerprint(sent);
+      savedValues.current = sent;
+      if (fingerprint(valuesRef.current) === savedFingerprint.current) {
+        if (key) removeDraft(key);
+        setRestored(false);
+      } else if (key) {
+        writeDraft(key, valuesRef.current);
+      }
+    };
   }, [storageKey]);
 
   /** Throws the draft away and puts the saved values back. */
@@ -140,5 +153,5 @@ export function useScoreDraft<T>({ draftKey, ready, values, setValues, disabled 
     setRestored(false);
   }, [storageKey, setValues]);
 
-  return { restored, markSaved, discardDraft };
+  return { restored, startSave, discardDraft };
 }
