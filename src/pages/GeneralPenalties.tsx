@@ -27,7 +27,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import useMapScoreSheetStore from "../store/map_stores/mapScoreSheetStore";
 import { useScoreSheetStore } from "../store/primary_stores/scoreSheetStore";
 import AreYouSureModal from "../components/Modals/AreYouSureModal";
-import { generalPenaltiesQuestions } from "../data/generalPenaltiesQuestions";
+import { activeGeneralPenalties, generalPenaltiesQuestions } from "../data/generalPenaltiesQuestions";
 import { penaltyCountFromPoints } from "../utils/penalties";
 import { useScoreDraft } from "../utils/useScoreDraft";
 import DraftRestoredNotice from "../components/DraftRestoredNotice";
@@ -216,7 +216,7 @@ export default function GeneralPenalties() {
 
   // Group questions by category for tidy sections
   const journalPenalties = generalPenaltiesQuestions.filter((p) => p.penaltyType === "Journal");
-  const presentationPenalties = generalPenaltiesQuestions.filter((p) => p.penaltyType === "Presentation");
+  const presentationPenalties = activeGeneralPenalties.filter((p) => p.penaltyType === "Presentation");
   const machineSpecificationPenalties = generalPenaltiesQuestions.filter((p) => p.penaltyType === "Machine Specification");
 
   // Loading state: keep original behavior

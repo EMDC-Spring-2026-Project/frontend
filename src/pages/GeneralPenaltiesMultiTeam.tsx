@@ -23,7 +23,7 @@ import { useScoreSheetStore } from "../store/primary_stores/scoreSheetStore";
 // ==============================
 // Data
 // ==============================
-import { generalPenaltiesQuestions } from "../data/generalPenaltiesQuestions";
+import { activeGeneralPenalties } from "../data/generalPenaltiesQuestions";
 
 // ==============================
 // Local Components
@@ -80,7 +80,7 @@ export default function GeneralPenaltiesMultiTeam() {
       sheetType={5}
       title="General Penalties - Multi Team"
       teams={[]}
-      penalties={generalPenaltiesQuestions}
+      penalties={activeGeneralPenalties}
       judgeId={parsedJudgeId}
       contestId={parseInt(contestId!)}
     />

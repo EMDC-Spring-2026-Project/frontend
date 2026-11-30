@@ -36,7 +36,7 @@ import { useFieldErrors } from "../../utils/useFieldErrors";
 import PenaltyCategory from "../PenaltyCategory";
 import { machineDesignQuestions } from "../../data/machineDesignQuestions";
 import { presentationQuestions } from "../../data/presentationQuestions";
-import { generalPenaltiesQuestions } from "../../data/generalPenaltiesQuestions";
+import { activeGeneralPenalties, generalPenaltiesQuestions } from "../../data/generalPenaltiesQuestions";
 import { runPenaltiesQuestions } from "../../data/runPenaltiesQuestions";
 import toast from "react-hot-toast";
 import { syncFromServer, type ServerSnapshot } from "../../utils/syncFromServer";
@@ -1297,7 +1297,7 @@ export default function ChampionshipScoreSheetTable({
                     isOpen={true}
                     toggleOpen={() => {}}
                     categoryTitle="General Penalties"
-                    fields={generalPenaltiesQuestions.map((penalty: any) => ({
+                    fields={activeGeneralPenalties.map((penalty: any) => ({
                       fieldId: penalty.id,
                       text: penalty.questionText,
                       points: penalty.pointText,
@@ -1308,7 +1308,7 @@ export default function ChampionshipScoreSheetTable({
                       yesOrNo: penalty.yesOrNo,
                     }))}
                     penaltyState={Object.fromEntries(
-                      generalPenaltiesQuestions.map((penalty: any) => [penalty.id, penaltyState[`general_${penalty.id}`] || 0])
+                      activeGeneralPenalties.map((penalty: any) => [penalty.id, penaltyState[`general_${penalty.id}`] || 0])
                     )}
                     onCheckboxChange={(field) => handleCheckboxChange(field, 'general')}
                     onIncrement={(field, upperBound) => handleIncrement(field, upperBound, 'general')}
