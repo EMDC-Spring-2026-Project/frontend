@@ -20,7 +20,7 @@ const toText = (value: ScoreInputProps["value"]) =>
 
 /**
  * A score box that keeps what the judge typed and explains what is wrong
- * (too high, too low, not a whole or half point) instead of clearing it.
+ * (too high, too low, not a number) instead of clearing it.
  */
 export default function ScoreInput({
   value,

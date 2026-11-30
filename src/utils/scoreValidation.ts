@@ -1,5 +1,4 @@
-// Scores are entered in whole or half points (e.g. 4 or 4.5).
-export const SCORE_STEP = 0.5;
+// Any number in the range is allowed, decimals included (Melissa, Nov 2026).
 
 export type ScoreValidation = {
   /** The parsed score, or undefined when the box is empty or invalid. */
@@ -16,8 +15,5 @@ export function validateScore(raw: string, low: number, high: number): ScoreVali
   if (!Number.isFinite(value)) return { value: undefined, error: "Enter a number" };
   if (value < low) return { value: undefined, error: `Lowest score is ${low}` };
   if (value > high) return { value: undefined, error: `Highest score is ${high}` };
-  if (!Number.isInteger(value / SCORE_STEP)) {
-    return { value: undefined, error: "Use whole or half points, like 4 or 4.5" };
-  }
   return { value, error: null };
 }
