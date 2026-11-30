@@ -16,6 +16,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { api } from "../../lib/api";
 import { extractErrorMessage } from "../../utils/errorHandler";
 import { dispatchDataChange } from "../../utils/dataChangeEvents";
+import toast from "react-hot-toast";
 
 // ==============================
 // Types
@@ -45,7 +46,7 @@ interface JudgeState {
 
   // Business logic actions
   checkAllScoreSheetsSubmitted: (judges: Judge[], clusterId?: number) => Promise<void>;
-  judgeDisqualifyTeam: (teamId: number, isDisqualified: boolean) => Promise<void>;
+  judgeDisqualifyTeam: (teamId: number, isDisqualified: boolean) => Promise<boolean>;
 
   // Utility functions
   clearSubmissionStatus: () => void;
@@ -222,11 +223,17 @@ export const useJudgeStore = create<JudgeState>()(
       judgeDisqualifyTeam: async (teamId: number, isDisqualified: boolean) => {
         set({ isLoadingJudge: true });
         try {
-          await api.post(`/api/judge/disqualifyTeam/`, {
+          const { data } = await api.post(`/api/judge/disqualifyTeam/`, {
             teamid: teamId,
             judge_disqualified: isDisqualified,
           });
           set({ judgeError: null });
+          if (data.confirmed) {
+            toast.success(data.detail);
+          } else {
+            toast(data.detail);
+          }
+          return Boolean(data.confirmed);
         } catch (judgeError: any) {
           const errorMessage = "Error disqualifying team:" + judgeError;
           set({ judgeError: errorMessage });

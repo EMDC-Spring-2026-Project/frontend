@@ -345,7 +345,6 @@ export default function ChampionshipScoreSheetTable({
     const machineDesignQuestions = [1, 2, 3, 4, 5, 6, 7, 8];
     return machineDesignQuestions.every((questionId) => {
       return formData[questionId] !== undefined && 
-             formData[questionId] !== 0 && 
              formData[questionId] !== "" &&
              formData[questionId] !== null;
     });
@@ -358,7 +357,6 @@ export default function ChampionshipScoreSheetTable({
     const presentationQuestions = [10, 11, 12, 13, 14, 15, 16, 17];
     return presentationQuestions.every((questionId) => {
       return formData[questionId] !== undefined && 
-             formData[questionId] !== 0 && 
              formData[questionId] !== "" &&
              formData[questionId] !== null;
     });
@@ -749,7 +747,7 @@ export default function ChampionshipScoreSheetTable({
                           {question.questionText}
                         </TableCell>
                         <TableCell align="right" sx={{ width: { xs: 32, sm: 40 } }}>
-                          {formData[index + 1] === undefined || formData[index + 1] === 0 || formData[index + 1] === "" || formData[index + 1] === null ? (
+                          {formData[index + 1] === undefined || formData[index + 1] === "" || formData[index + 1] === null ? (
                             <CloseIcon sx={{ color: theme.palette.error.main, fontSize: { xs: "16px", sm: "20px" } }} />
                           ) : (
                             <CheckIcon sx={{ color: theme.palette.success.main, fontSize: { xs: "16px", sm: "20px" } }} />
@@ -897,6 +895,8 @@ export default function ChampionshipScoreSheetTable({
                       label="Enter Machine Design Comments"
                       multiline
                       rows={3}
+                      slotProps={{ htmlInput: { maxLength: 500 } }}
+                      helperText={`${String(formData[9] ?? "").length}/500`}
                       value={formData[9] || ""}
                       disabled={scoreSheet?.isSubmitted}
                       onChange={(e) => handleScoreChange(9, e.target.value || undefined)}
@@ -988,7 +988,7 @@ export default function ChampionshipScoreSheetTable({
                           {question.questionText}
                         </TableCell>
                         <TableCell align="right" sx={{ width: { xs: 32, sm: 40 } }}>
-                          {formData[index + 10] === undefined || formData[index + 10] === 0 || formData[index + 10] === "" || formData[index + 10] === null ? (
+                          {formData[index + 10] === undefined || formData[index + 10] === "" || formData[index + 10] === null ? (
                             <CloseIcon sx={{ color: theme.palette.error.main, fontSize: { xs: "16px", sm: "20px" } }} />
                           ) : (
                             <CheckIcon sx={{ color: theme.palette.success.main, fontSize: { xs: "16px", sm: "20px" } }} />
@@ -1136,6 +1136,8 @@ export default function ChampionshipScoreSheetTable({
                       label="Enter Presentation Comments"
                       multiline
                       rows={3}
+                      slotProps={{ htmlInput: { maxLength: 500 } }}
+                      helperText={`${String(formData[18] ?? "").length}/500`}
                       value={formData[18] || ""}
                       disabled={scoreSheet?.isSubmitted}
                       onChange={(e) => handleScoreChange(18, e.target.value || undefined)}

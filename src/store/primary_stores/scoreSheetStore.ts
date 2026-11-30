@@ -23,6 +23,45 @@ import toast from "react-hot-toast";
 import { ScoreSheet, ScoreSheetDetails } from "../../types";
 
 type BulkLoad = { key: string; state: "loading" | "ready" | "error"; sheets?: ScoreSheet[] };
+
+type CorrectionDetails = {
+  correction_name: string;
+  correction_reason: string;
+};
+
+function correctionDetails(): CorrectionDetails | null {
+  const previousName = sessionStorage.getItem("score-correction-name") || "";
+  const name = window.prompt(
+    "Closed results can only be corrected by an authorized official. Enter your full name for the audit record:",
+    previousName
+  )?.trim();
+  if (!name) return null;
+  const reason = window.prompt(
+    "Explain why this score correction is needed. This will be saved in the audit record:"
+  )?.trim();
+  if (!reason) return null;
+  sessionStorage.setItem("score-correction-name", name);
+  return { correction_name: name, correction_reason: reason };
+}
+
+function correctionIsRequired(error: unknown): boolean {
+  return isAxiosError(error) && error.response?.data?.correction_required === true;
+}
+
+async function postScoreChange(
+  url: string,
+  data: Record<string, unknown>,
+  config?: { timeout?: number }
+) {
+  try {
+    return await api.post(url, data, config);
+  } catch (error) {
+    if (!correctionIsRequired(error)) throw error;
+    const details = correctionDetails();
+    if (!details) throw new Error("Score correction cancelled.");
+    return api.post(url, { ...data, ...details }, config);
+  }
+}
 export const bulkScoreKey = (teamIds: number[], judgeId: number, sheetType: number) =>
   JSON.stringify([judgeId, sheetType, teamIds]);
 export const bulkPenaltyKey = (judgeId: number, contestId: number, sheetType: number) =>
@@ -126,7 +165,11 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       // Optimized submission method - no loading state for instant response
       submitScoreSheet: async (data: Partial<ScoreSheet>) => {
         try {
-          const response = await api.post(`/api/scoreSheet/edit/`, data, { timeout: 20000 });
+          const response = await postScoreChange(
+            `/api/scoreSheet/edit/`,
+            data as Record<string, unknown>,
+            { timeout: 20000 }
+          );
           
           set({ scoreSheet: response.data.edit_score_sheets });
           set({ scoreSheetError: null });
@@ -223,7 +266,10 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       editScoreSheet: async (data: Partial<ScoreSheet>) => {
         set({ isLoadingScoreSheet: true });
         try {
-          const response = await api.post(`/api/scoreSheet/edit/`, data);
+          const response = await postScoreChange(
+            `/api/scoreSheet/edit/`,
+            data as Record<string, unknown>
+          );
           set({ scoreSheet: response.data.edit_score_sheets });
           set({ scoreSheetError: null });
           
@@ -258,9 +304,9 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       updateScores: async (data: Partial<ScoreSheet>) => {
         // Removed: set({ isLoadingScoreSheet: true });
         try {
-          const response = await api.post(
+          const response = await postScoreChange(
             `/api/scoreSheet/edit/updateScores/`,
-            data
+            data as Record<string, unknown>
           );
           set({ scoreSheet: response.data.updated_sheet });
           set({ scoreSheetError: null });
@@ -283,7 +329,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       ) => {
         set({ isLoadingScoreSheet: true });
         try {
-          const response = await api.post(
+          const response = await postScoreChange(
             `/api/scoreSheet/edit/editField/`,
             { id, field, new_value: newValue }
           );
@@ -301,7 +347,16 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       deleteScoreSheet: async (scoresId: number) => {
         set({ isLoadingScoreSheet: true });
         try {
-          await api.delete(`/api/scoreSheet/delete/${scoresId}/`);
+          try {
+            await api.delete(`/api/scoreSheet/delete/${scoresId}/`);
+          } catch (error) {
+            if (!correctionIsRequired(error)) throw error;
+            const details = correctionDetails();
+            if (!details) throw new Error("Score correction cancelled.");
+            await api.delete(`/api/scoreSheet/delete/${scoresId}/`, {
+              data: details,
+            });
+          }
           set({ scoreSheet: null });
         } catch (scoreSheetError: any) {
           set({ scoreSheetError: "Failed to delete score sheet" });

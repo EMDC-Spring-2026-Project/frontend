@@ -203,9 +203,13 @@ export default function GeneralPenalties() {
   // Disqualification flow: mark team and submit penalties
   async function handleDisqualify() {
     if (parsedTeamId) {
-      await judgeDisqualifyTeam(parsedTeamId, true);
+      const confirmed = await judgeDisqualifyTeam(parsedTeamId, true);
       fetchTeamById(parsedTeamId);
-      handleSubmitPenalties();
+      if (confirmed) {
+        handleSubmitPenalties();
+      } else {
+        setOpenConfirmDisqualification(false);
+      }
     }
   }
 

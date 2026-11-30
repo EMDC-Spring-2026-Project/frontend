@@ -3,11 +3,11 @@ export const generalPenaltiesQuestions = [
     id: 1,
     field: "field1",
     questionText: "Reflection longer than 1 page",
-    pointValue: 10, // 2026 Handbook p.3
+    pointValue: 5, // Melissa's clarification, November 24, 2026
     penaltyType: "Journal",
     isIncrement: false,
     yesOrNo: "Yes",
-    pointText: "-10 points",
+    pointText: "-5 points",
     incrementLowerBound: undefined,
     incrementUpperBound: undefined,
   },

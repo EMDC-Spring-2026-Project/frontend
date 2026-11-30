@@ -16,7 +16,8 @@ export const api = axios.create({
 });
 
 // Auth helpers
-export function login(username: string, password: string) {
+export async function login(username: string, password: string) {
+  await api.get("/api/auth/csrf/");
   return api.post("/api/login/", { username, password });
 }
 

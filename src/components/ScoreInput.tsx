@@ -3,7 +3,7 @@ import { TextField, type TextFieldProps } from "@mui/material";
 import { validateScore } from "../utils/scoreValidation";
 
 type ScoreInputProps = Omit<TextFieldProps, "value" | "onChange" | "error" | "helperText" | "type"> & {
-  /** The saved score for this box (0, "" and null count as empty). */
+  /** The saved score for this box. Zero is a valid score. */
   value: number | string | null | undefined;
   low: number;
   high: number;
@@ -16,7 +16,7 @@ type ScoreInputProps = Omit<TextFieldProps, "value" | "onChange" | "error" | "he
 };
 
 const toText = (value: ScoreInputProps["value"]) =>
-  value === undefined || value === null || value === "" || value === 0 ? "" : String(value);
+  value === undefined || value === null || value === "" ? "" : String(value);
 
 /**
  * A score box that keeps what the judge typed and explains what is wrong

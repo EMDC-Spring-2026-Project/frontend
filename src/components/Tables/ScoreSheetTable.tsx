@@ -157,16 +157,11 @@ export default function ScoreSheetTable({
   }, [scoreSheet, formData, updateScores, hasFieldErrors, markSaved]);
 
   const allFieldsFilled = () => {
-    const allFilled = Object.keys(formData).every((key) => {
-      const fieldId = Number(key);
-      if (fieldId === 9) return true;
-      const isFilled =
-        formData[fieldId] !== undefined &&
-        formData[fieldId] !== 0 &&
-        formData[fieldId] !== "";
-      return isFilled;
-    });
-    return allFilled;
+    return questions.every((question) =>
+      formData[question.id] !== undefined &&
+      formData[question.id] !== null &&
+      formData[question.id] !== ""
+    );
   };
 
   const getIncompleteRows = () => {
@@ -174,8 +169,8 @@ export default function ScoreSheetTable({
       .filter(
         (question) =>
           formData[question.id] === undefined ||
-          formData[question.id] === "" ||
-          formData[question.id] === 0
+          formData[question.id] === null ||
+          formData[question.id] === ""
       )
       .map((question) => question.id);
   };
@@ -444,7 +439,6 @@ export default function ScoreSheetTable({
                     <TableCell align="right" scope="row" sx={{ width: 56 }}>
                       {question.id != 9 &&
                         (formData[question.id] === undefined ||
-                        formData[question.id] === 0 ||
                         formData[question.id] === "" ||
                         formData[question.id] === null ? (
                           <CloseIcon sx={{ color: theme.palette.error.main }} />
@@ -802,6 +796,8 @@ export default function ScoreSheetTable({
                               label="Enter Comments"
                               multiline
                               maxRows={4}
+                              slotProps={{ htmlInput: { maxLength: 500 } }}
+                              helperText={`${String(formData[question.id] ?? "").length}/500`}
                               value={
                                 formData[question.id] !== undefined
                                   ? formData[question.id]
