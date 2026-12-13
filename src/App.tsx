@@ -2,6 +2,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import Navbar from "./components/Navbar";
+import ScoreCorrectionDialog from "./components/Modals/ScoreCorrectionDialog";
 import Preloader from "./components/Preloader";
 import { ThemeProvider } from "@mui/material/styles";
 import theme from "./theme";
@@ -77,6 +78,7 @@ function App() {
   return (
     <>
       <ThemeProvider theme={theme}>
+        <ScoreCorrectionDialog />
         {/* Full-screen overlay; page renders under this */}
         <Preloader show={showPreloader} />
 

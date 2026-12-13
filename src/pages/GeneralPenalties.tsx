@@ -14,6 +14,7 @@ import {
   Typography,
   Stack,    
   Divider,  
+  Alert,
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import { useAuthStore } from "../store/primary_stores/authStore";
@@ -64,6 +65,8 @@ export default function GeneralPenalties() {
   // --- Modals ---
   const [openAreYouSure, setOpenAreYouSure] = useState(false);
   const [openConfirmDisqualification, setOpenConfirmDisqualification] = useState(false);
+  const [disqualificationPending, setDisqualificationPending] = useState(false);
+  useEffect(() => setDisqualificationPending(false), [parsedTeamId]);
 
   // Penalty form state: count/yes-no per question (1..7)
   const [penaltyState, setPenaltyState] = useState<{ [key: number]: number }>(
@@ -204,6 +207,7 @@ export default function GeneralPenalties() {
   async function handleDisqualify() {
     if (parsedTeamId) {
       const confirmed = await judgeDisqualifyTeam(parsedTeamId, true);
+      setDisqualificationPending(!confirmed);
       fetchTeamById(parsedTeamId);
       if (confirmed) {
         handleSubmitPenalties();
@@ -292,6 +296,12 @@ export default function GeneralPenalties() {
           </Stack>
 
           <Divider />
+
+          {disqualificationPending && (
+            <Alert severity="info" sx={{ m: 2 }}>
+              Your disqualification request is pending. Another assigned judge must confirm it before the team is disqualified. Your penalties have not been submitted by this request.
+            </Alert>
+          )}
 
           {restored && (
             <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2 }}>

@@ -24,25 +24,7 @@ import { ScoreSheet, ScoreSheetDetails } from "../../types";
 
 type BulkLoad = { key: string; state: "loading" | "ready" | "error"; sheets?: ScoreSheet[] };
 
-type CorrectionDetails = {
-  correction_name: string;
-  correction_reason: string;
-};
-
-function correctionDetails(): CorrectionDetails | null {
-  const previousName = sessionStorage.getItem("score-correction-name") || "";
-  const name = window.prompt(
-    "Closed results can only be corrected by an authorized official. Enter your full name for the audit record:",
-    previousName
-  )?.trim();
-  if (!name) return null;
-  const reason = window.prompt(
-    "Explain why this score correction is needed. This will be saved in the audit record:"
-  )?.trim();
-  if (!reason) return null;
-  sessionStorage.setItem("score-correction-name", name);
-  return { correction_name: name, correction_reason: reason };
-}
+import { requestScoreCorrection } from "../scoreCorrectionStore";
 
 function correctionIsRequired(error: unknown): boolean {
   return isAxiosError(error) && error.response?.data?.correction_required === true;
@@ -57,7 +39,7 @@ async function postScoreChange(
     return await api.post(url, data, config);
   } catch (error) {
     if (!correctionIsRequired(error)) throw error;
-    const details = correctionDetails();
+    const details = await requestScoreCorrection();
     if (!details) throw new Error("Score correction cancelled.");
     return api.post(url, { ...data, ...details }, config);
   }
@@ -351,7 +333,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
             await api.delete(`/api/scoreSheet/delete/${scoresId}/`);
           } catch (error) {
             if (!correctionIsRequired(error)) throw error;
-            const details = correctionDetails();
+            const details = await requestScoreCorrection();
             if (!details) throw new Error("Score correction cancelled.");
             await api.delete(`/api/scoreSheet/delete/${scoresId}/`, {
               data: details,
