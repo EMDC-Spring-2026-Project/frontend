@@ -165,20 +165,14 @@ export default function ScoreSheetTableRedesign({
   };
 
   const allFieldsFilled = () => {
-    const allFilled = Object.keys(formData).every((key) => {
-      const fieldId = Number(key);
-      if (fieldId === 8) {
-        return true;
-      }
-
-      const isFilled =
-        formData[fieldId] !== undefined &&
-        formData[fieldId] !== 0 &&
-        formData[fieldId] !== "";
-
-      return isFilled;
-    });
-    return allFilled;
+    // Every scored question needs an answer; 0 counts. Comments (8) are optional.
+    return questions
+      .filter((question) => question.id !== 8)
+      .every((question) =>
+        formData[question.id] !== undefined &&
+        formData[question.id] !== null &&
+        formData[question.id] !== ""
+      );
   };
 
   const getIncompleteRows = () => {
@@ -186,8 +180,8 @@ export default function ScoreSheetTableRedesign({
       .filter(
         (question) =>
           formData[question.id] === undefined ||
-          formData[question.id] === "" ||
-          formData[question.id] === 0
+          formData[question.id] === null ||
+          formData[question.id] === ""
       )
       .map((question) => question.id);
   };
@@ -458,7 +452,7 @@ export default function ScoreSheetTableRedesign({
                     <TableCell align="right" scope="row" sx={{ width: 56, fontSize: 1 }}>
                       {/* For questions 1..7 show a check/close icon; question 8 is comments */}
                       {question.id != 8 &&
-                        (formData[question.id] === undefined || formData[question.id] === 0 || formData[question.id] === "" || formData[question.id] === null ? (
+                        (formData[question.id] === undefined || formData[question.id] === "" || formData[question.id] === null ? (
                           <CloseIcon sx={{ color: theme.palette.error.main }} />
                         ) : (
                           <CheckIcon sx={{ color: theme.palette.success.main }} />

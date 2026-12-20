@@ -329,19 +329,20 @@ export default function MultiTeamScoreSheet({
       const data = formData[team.id];
       if (!data) return false;
 
-      const complete = Object.keys(data).every((key) => {
-        const id = Number(key);
-        return (
-          id === 9 ||
-          (data[id] !== undefined && data[id] !== "" && data[id] !== 0)
+      // 0 is a valid score; comments (9) are optional.
+      const complete = questions
+        .filter((question) => question.id !== 9)
+        .every((question) =>
+          data[question.id] !== undefined &&
+          data[question.id] !== null &&
+          data[question.id] !== ""
         );
-      });
 
       if (!complete) return false;
     }
 
     return true;
-  }, [multipleScoreSheets, filteredTeams, formData]);
+  }, [multipleScoreSheets, filteredTeams, formData, questions]);
 
   const handleSubmit = useCallback(async () => {
     if (!multipleScoreSheets || multipleScoreSheets.length === 0) return;
@@ -974,7 +975,6 @@ export default function MultiTeamScoreSheet({
                                     {formData[team.id][question.id] ===
                                       undefined ||
                                     formData[team.id][question.id] === "" ||
-                                    formData[team.id][question.id] === 0 ||
                                     formData[team.id][question.id] ===
                                       null ? (
                                       <CloseIcon
@@ -1216,7 +1216,6 @@ export default function MultiTeamScoreSheet({
                                     {formData[team.id][question.id] ===
                                       undefined ||
                                     formData[team.id][question.id] === "" ||
-                                    formData[team.id][question.id] === 0 ||
                                     formData[team.id][question.id] ===
                                       null ? (
                                       <CloseIcon

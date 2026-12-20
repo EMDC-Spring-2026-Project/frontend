@@ -38,15 +38,15 @@ function removeDraft(storageKey: string) {
 
 /**
  * A stable string for comparing form values: empty entries (undefined, null,
- * "", 0) are dropped and numeric strings become numbers, so "4.5" and 4.5,
- * or a missing penalty and a 0 penalty, count as the same.
+ * "") are dropped and numeric strings become numbers, so "4.5" and 4.5
+ * count as the same. An entered zero remains distinct from an unanswered box.
  */
 function normalize(value: unknown): unknown {
-  if (value === undefined || value === null || value === "" || value === 0) return undefined;
+  if (value === undefined || value === null || value === "") return undefined;
   if (typeof value === "string") {
     const trimmed = value.trim();
     const asNumber = Number(trimmed);
-    if (trimmed !== "" && Number.isFinite(asNumber)) return asNumber === 0 ? undefined : asNumber;
+    if (trimmed !== "" && Number.isFinite(asNumber)) return asNumber;
     return trimmed === "" ? undefined : value;
   }
   if (typeof value === "object") {

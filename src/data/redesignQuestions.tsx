@@ -12,7 +12,7 @@ export const redesignQuestions = [
       criteria3:
         "The solution was creative and included highly innovative use of materials and concepts.",
       criteria3Points: "16-20 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 20,
     },
     {
@@ -28,7 +28,7 @@ export const redesignQuestions = [
       criteria3:
         "The item was used in an exceptional and highly resourceful and effective way.",
       criteria3Points: "16-20 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 20,
     },
     {
@@ -44,7 +44,7 @@ export const redesignQuestions = [
       criteria3:
         "Clearly communicated conceptualization of proposed solution in adequate detail.",
       criteria3Points: "16-20 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 20,
     },
     {
@@ -60,7 +60,7 @@ export const redesignQuestions = [
       criteria3:
         "Clearly communicated understanding and comprehensive explanation of primary engineering and science principles used in solution.",
       criteria3Points: "13-15 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 15,
     },
     {
@@ -76,7 +76,7 @@ export const redesignQuestions = [
       criteria3:
         "Clear explanation of challenge(s) faced by team and reflection of growth from it.",
       criteria3Points: "13-15 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 15,
     },
     {
@@ -92,7 +92,7 @@ export const redesignQuestions = [
       criteria3:
         "All members contributed to the solution and were actively engaged in the conversation with judges and supportive of members talking.",
       criteria3Points: "16-20 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 20,
     },
     {
@@ -108,7 +108,7 @@ export const redesignQuestions = [
       criteria3:
         "Strong/appropriate eye contact, enthusiasm, or organization, exceptional delivery and confidence when answering questions.",
       criteria3Points: "16-20 pts",
-      lowPoints: 1,
+      lowPoints: 0,
       highPoints: 20,
     },
     {
