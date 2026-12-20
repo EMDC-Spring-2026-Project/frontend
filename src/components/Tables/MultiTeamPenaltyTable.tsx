@@ -79,6 +79,7 @@ export default function MultiTeamPenaltyTable({
     updateMultipleScores,
     submitMultipleScoreSheets,
     fetchMultiTeamPenalties,
+    bulkWritePending,
     bulkLoad,
   } = useScoreSheetStore();
   const currentLoad = bulkLoad?.key === bulkPenaltyKey(judgeId ?? 0, contestId, sheetType)
@@ -290,7 +291,12 @@ export default function MultiTeamPenaltyTable({
 
     if (updatedSheets.length > 0) {
       const markSent = startSave();
-      await updateMultipleScores(updatedSheets);
+      try {
+        await updateMultipleScores(updatedSheets);
+      } catch {
+        // The store reports failed saves. Leave the recovery draft intact.
+        return;
+      }
       markSent();
       toast.success("Scores saved successfully!");
 
@@ -311,8 +317,7 @@ export default function MultiTeamPenaltyTable({
 
     filteredTeams.forEach((team) => {
       const sheet = multipleScoreSheets.find((s) => s.teamId === team.id);
-      // On a retry, only send the teams that didn't go through last time.
-      if (sheet && !sheet.isSubmitted) {
+      if (sheet) {
         updatedSheets.push({
           id: sheet.id,
           sheetType,
@@ -563,6 +568,7 @@ export default function MultiTeamPenaltyTable({
             <Button
               variant="contained"
               onClick={handleSaveScoreSheets}
+              disabled={bulkWritePending}
               sx={{
                 bgcolor: theme.palette.success.main,
                 "&:hover": { bgcolor: theme.palette.success.dark },
@@ -1139,7 +1145,7 @@ export default function MultiTeamPenaltyTable({
           <Button
             variant="contained"
             onClick={() => setOpenAreYouSure(true)}
-            disabled={isSubmitting}
+            disabled={isSubmitting || bulkWritePending}
             sx={{
               mt: { xs: 2, sm: 3 },
               bgcolor: theme.palette.success.main,

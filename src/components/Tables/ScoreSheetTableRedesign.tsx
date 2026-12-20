@@ -164,24 +164,14 @@ export default function ScoreSheetTableRedesign({
       });
   };
 
-  const allFieldsFilled = () => {
-    // Every scored question needs an answer; 0 counts. Comments (8) are optional.
-    return questions
-      .filter((question) => question.id !== 8)
-      .every((question) =>
-        formData[question.id] !== undefined &&
-        formData[question.id] !== null &&
-        formData[question.id] !== ""
-      );
-  };
-
   const getIncompleteRows = () => {
     return questions
       .filter(
         (question) =>
-          formData[question.id] === undefined ||
-          formData[question.id] === null ||
-          formData[question.id] === ""
+          question.field !== "Comments" &&
+          (formData[question.id] === undefined ||
+            formData[question.id] === null ||
+            formData[question.id] === "")
       )
       .map((question) => question.id);
   };
@@ -575,16 +565,9 @@ export default function ScoreSheetTableRedesign({
                               label="Enter Comments"
                               multiline
                               maxRows={4}
-                              value={
-                                formData[question.id] !== undefined
-                                  ? formData[question.id]
-                                  : ""
-                              }
+                              value={formData[question.id] ?? ""}
                               onChange={(e) =>
-                                handleScoreChange(
-                                  question.id,
-                                  e.target.value ? String(e.target.value) : undefined
-                                )
+                                handleScoreChange(question.id, e.target.value)
                               }
                               sx={{ 
                                 width: "90%",
@@ -609,7 +592,7 @@ export default function ScoreSheetTableRedesign({
         <Button
           variant="contained"
           onClick={() => setOpenAreYouSure(true)}
-          disabled={!allFieldsFilled() || hasFieldErrors || isSubmitting}
+          disabled={getIncompleteRows().length > 0 || hasFieldErrors || isSubmitting}
           sx={{
             mt: 3,
             bgcolor: theme.palette.success.main,

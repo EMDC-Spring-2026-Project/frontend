@@ -38,6 +38,7 @@ interface ScoreSheetState {
   createdScoreSheets: ScoreSheet[]; // Array to store created score sheets
   multipleScoreSheets: ScoreSheet[] | null;
   bulkLoad: BulkLoad | null;
+  bulkWritePending: boolean;
 
   // Loading and error states
   isLoadingScoreSheet: boolean;
@@ -80,6 +81,75 @@ interface ScoreSheetState {
   setScoreSheet: (scoreSheet: ScoreSheet) => void;
 }
 
+// Only a server-confirmed, unchanged submission can be skipped. The form may
+// contain newer scores, comments or penalties after a partial failure.
+function alreadySubmitted(sheet: ScoreSheet | undefined, update: Partial<ScoreSheet>) {
+  if (!sheet?.isSubmitted) return false;
+  return (Object.keys(update) as (keyof ScoreSheet)[]).every((key) =>
+    !key.startsWith("field") || update[key] === undefined || update[key] === sheet[key]
+  );
+}
+
+async function writeGroup(
+  get: () => ScoreSheetState,
+  set: (patch: Partial<ScoreSheetState>) => void,
+  updates: Partial<ScoreSheet>[],
+  submit: boolean
+) {
+  const { bulkLoad, multipleScoreSheets, bulkWritePending } = get();
+  if (bulkWritePending) throw new Error("A group save or submission is already in progress.");
+
+  const byId = new Map(multipleScoreSheets?.map(sheet => [sheet.id, sheet]));
+  const pending = submit
+    ? updates.filter(update => update.id === undefined || !alreadySubmitted(byId.get(update.id), update))
+    : updates;
+  if (!pending.length) return;
+
+  set({ bulkWritePending: true, isLoadingScoreSheet: true });
+  try {
+    const results = await Promise.allSettled(
+      pending.map(sheet => api.post(
+        submit ? "/api/scoreSheet/edit/" : "/api/scoreSheet/edit/updateScores/",
+        submit ? { ...sheet, isSubmitted: true } : sheet,
+        { timeout: 20000 }
+      ))
+    );
+    if (get().bulkLoad !== bulkLoad) throw new Error("The loaded group changed.");
+
+    // Inputs and drafts stay in the form. Failed edits must never become the
+    // comparison baseline, even if a previous version was already submitted.
+    const confirmed = new Map<number, Partial<ScoreSheet>>();
+    pending.forEach((sheet, i) => {
+      if (results[i].status === "fulfilled" && sheet.id !== undefined) {
+        confirmed.set(sheet.id, submit ? { ...sheet, isSubmitted: true } : sheet);
+      }
+    });
+    if (multipleScoreSheets && confirmed.size) {
+      set({
+        multipleScoreSheets: multipleScoreSheets.map(sheet => {
+          const sent = confirmed.get(sheet.id);
+          return sent ? { ...sheet, ...sent } : sheet;
+        }),
+      });
+    }
+
+    const failed = pending.length - confirmed.size;
+    if (failed) {
+      const action = submit ? "submit" : "save";
+      const message = confirmed.size
+        ? `${confirmed.size} of ${pending.length} scoresheets were ${submit ? "submitted" : "saved"}, ${failed} failed. Please try again.`
+        : `Failed to ${action} scoresheets. Please try again.`;
+      set({ scoreSheetError: message });
+      toast.error(message);
+      throw new Error(message);
+    }
+    set({ scoreSheetError: null });
+    if (submit) toast.success(`${pending.length} scoresheets submitted successfully!`);
+  } finally {
+    set({ bulkWritePending: false, isLoadingScoreSheet: false });
+  }
+}
+
 export const useScoreSheetStore = create<ScoreSheetState>()(
   persist(
     (set, get) => ({
@@ -90,6 +160,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       scoreSheetBreakdown: null,
       multipleScoreSheets: null,
       bulkLoad: null,
+      bulkWritePending: false,
       scoreSheetBreakdownByTeam: {},
       scoreBreakdownCacheTsByTeam: {},
 
@@ -381,98 +452,8 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
         }
       },
       
-      // Update scores for multiple score sheets - optimized for instant updates
-      updateMultipleScores: async (scoreSheets: Partial<ScoreSheet>[]) => {
-        // Optimistically update local state first for instant UI feedback
-        const currentSheets = get().multipleScoreSheets;
-        if (currentSheets) {
-          const updatedSheets = currentSheets.map(sheet => {
-            const update = scoreSheets.find(s => s.id === sheet.id);
-            if (update) {
-              return { ...sheet, ...update };
-            }
-            return sheet;
-          });
-          set({ multipleScoreSheets: updatedSheets });
-        }
-        
-        // Then update in background (non-blocking)
-        try {
-          const updatePromises = scoreSheets.map(sheet => 
-            api.post(`/api/scoreSheet/edit/updateScores/`, sheet)
-          );
-          
-          await Promise.all(updatePromises);
-          
-          set({ scoreSheetError: null });
-        } catch (error) {
-          // Revert optimistic update on error
-          if (currentSheets) {
-            set({ multipleScoreSheets: currentSheets });
-          }
-          set({ scoreSheetError: "Failed to update multiple score sheets" });
-          console.error("Failed to update multiple score sheets:", error);
-          throw error;
-        }
-      },
-      
-      // Submit multiple score sheets (mark as submitted). Each team is sent
-      // separately; only the ones the server confirms are marked submitted.
-      submitMultipleScoreSheets: async (scoreSheets: Partial<ScoreSheet>[]) => {
-        set({ isLoadingScoreSheet: true });
-        try {
-          const results = await Promise.allSettled(
-            scoreSheets.map((sheet) =>
-              api.post(
-                `/api/scoreSheet/edit/`,
-                { ...sheet, isSubmitted: true },
-                { timeout: 20000 }
-              )
-            )
-          );
-          const submittedIds = new Set(
-            scoreSheets
-              .filter((_, index) => results[index].status === "fulfilled")
-              .map((sheet) => sheet.id)
-          );
-
-          // Keep what the judge entered for every team, but only mark the
-          // confirmed ones as submitted.
-          const currentSheets = get().multipleScoreSheets;
-          if (currentSheets) {
-            set({
-              multipleScoreSheets: currentSheets.map((sheet) => {
-                const update = scoreSheets.find((s) => s.id === sheet.id);
-                if (!update) return sheet;
-                // A sheet the server already confirmed stays submitted, even if a
-                // later retry of it fails.
-                return {
-                  ...sheet,
-                  ...update,
-                  isSubmitted: submittedIds.has(sheet.id) || Boolean(sheet.isSubmitted),
-                };
-              }),
-            });
-          }
-
-          const failed = scoreSheets.length - submittedIds.size;
-          if (failed === 0) {
-            set({ scoreSheetError: null });
-            toast.success(`${scoreSheets.length} scoresheets submitted successfully!`);
-            return;
-          }
-
-          set({ scoreSheetError: "Failed to submit multiple score sheets" });
-          toast.error(
-            submittedIds.size === 0
-              ? "Failed to submit scoresheets. Please try again."
-              : `${submittedIds.size} of ${scoreSheets.length} scoresheets were submitted, ${failed} failed. Please try again.`
-          );
-          throw new Error(`${failed} of ${scoreSheets.length} scoresheets failed to submit`);
-        } finally {
-          set({ isLoadingScoreSheet: false });
-        }
-      },
+      updateMultipleScores: (sheets) => writeGroup(get, set, sheets, false),
+      submitMultipleScoreSheets: (sheets) => writeGroup(get, set, sheets, true),
 
       fetchMultiTeamPenalties: async (judgeId: number, contestId: number, sheetType: number) => {
         const load: BulkLoad = { key: bulkPenaltyKey(judgeId, contestId, sheetType), state: "loading" };
@@ -504,7 +485,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
     
     {
       name: "score-sheet-storage",
-      partialize: ({ bulkLoad, multipleScoreSheets, ...state }) => state,
+      partialize: ({ bulkLoad, multipleScoreSheets, bulkWritePending, ...state }) => state,
       storage: createJSONStorage(() => sessionStorage),
     }
   )

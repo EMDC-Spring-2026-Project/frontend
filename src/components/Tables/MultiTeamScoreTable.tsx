@@ -111,6 +111,7 @@ export default function MultiTeamScoreSheet({
     (state) => state.multipleScoreSheets
   );
   const bulkLoad = useScoreSheetStore((state) => state.bulkLoad);
+  const bulkWritePending = useScoreSheetStore((state) => state.bulkWritePending);
   const fetchMultipleScoreSheets = useScoreSheetStore(
     (state) => state.fetchMultipleScoreSheets
   );
@@ -300,7 +301,12 @@ export default function MultiTeamScoreSheet({
 
     if (updatedSheets.length > 0) {
       const markSent = startSave();
-      await updateMultipleScores(updatedSheets);
+      try {
+        await updateMultipleScores(updatedSheets);
+      } catch {
+        // The store reports failed saves. Leave the recovery draft intact.
+        return;
+      }
       markSent();
       toast.success("Scores saved successfully!");
 
@@ -352,8 +358,7 @@ export default function MultiTeamScoreSheet({
 
     for (const team of filteredTeams) {
       const sheet = teamToSheetMap.get(team.id);
-      // On a retry, only send the teams that didn't go through last time.
-      if (sheet && formData[team.id] && !sheet.isSubmitted) {
+      if (sheet && formData[team.id]) {
         updatedSheets.push({
           id: sheet.id,
           sheetType,
@@ -781,6 +786,7 @@ export default function MultiTeamScoreSheet({
             <Button
               variant="contained"
               onClick={handleSaveScoreSheets}
+              disabled={bulkWritePending}
               sx={{
                 bgcolor: theme.palette.success.main,
                 "&:hover": { bgcolor: theme.palette.success.dark },
@@ -995,20 +1001,13 @@ export default function MultiTeamScoreSheet({
                                 size="small"
                                 multiline
                                 placeholder="Comments"
-                                value={
-                                  formData[team.id] &&
-                                  formData[team.id][question.id] !== undefined
-                                    ? formData[team.id][question.id]
-                                    : ""
-                                }
+                                value={formData[team.id]?.[question.id] ?? ""}
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={(e) =>
                                   handleScoreChange(
                                     team.id,
                                     question.id,
                                     e.target.value
-                                      ? String(e.target.value)
-                                      : undefined
                                   )
                                 }
                                 sx={{
@@ -1237,19 +1236,12 @@ export default function MultiTeamScoreSheet({
                                 size="small"
                                 multiline
                                 placeholder="Comments"
-                                value={
-                                  formData[team.id] &&
-                                  formData[team.id][question.id] !== undefined
-                                    ? formData[team.id][question.id]
-                                    : ""
-                                }
+                                value={formData[team.id]?.[question.id] ?? ""}
                                 onChange={(e) =>
                                   handleScoreChange(
                                     team.id,
                                     question.id,
                                     e.target.value
-                                      ? String(e.target.value)
-                                      : undefined
                                   )
                                 }
                                 sx={{
@@ -1318,7 +1310,7 @@ export default function MultiTeamScoreSheet({
           <Button
             variant="contained"
             onClick={() => setOpenAreYouSure(true)}
-            disabled={!allFieldsFilled || hasFieldErrors || isSubmitting}
+            disabled={!allFieldsFilled || hasFieldErrors || isSubmitting || bulkWritePending}
             sx={{
               mt: { xs: 2, sm: 3 },
               bgcolor: theme.palette.success.main,
