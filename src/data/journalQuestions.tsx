@@ -12,7 +12,7 @@ export const journalQuestions = [
     criteria3:
       "Sketch provided, clearly articulated planned machine description and labeled components with technical details.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -29,7 +29,7 @@ export const journalQuestions = [
     criteria3:
       "Drawing/image provided, clearly articulated machine description and labeled components with technical details.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -44,7 +44,7 @@ export const journalQuestions = [
     criteria3:
       "All machine steps clearly described and numbered. Advanced component steps clearly identified.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -60,7 +60,7 @@ export const journalQuestions = [
     criteria3:
       "Complete itemization and calculations of machine cost and percent of recycled materials provided.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -76,7 +76,7 @@ export const journalQuestions = [
     criteria3:
       "Documentation of 4 or more applied STEM processes with clear details provided.",
     criteria3Points: "7-10 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 10,
   },
   {
@@ -92,7 +92,7 @@ export const journalQuestions = [
     criteria3:
       "Reflection highlighting learning or growth from start to end of build and connection to future application. 3 or more major successes/challenges identified with clear details.",
     criteria3Points: "7-10 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 10,
   },
   {
@@ -108,7 +108,7 @@ export const journalQuestions = [
     criteria3:
       "4 or more credible references listed with clear relevance to technical aspects of the project.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -124,7 +124,7 @@ export const journalQuestions = [
     criteria3:
       "Highly organized. All above components are clearly identified. It is no effort for evaluator to find and review all components.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {

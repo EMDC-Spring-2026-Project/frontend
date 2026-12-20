@@ -12,7 +12,7 @@ export const machineDesignQuestions = [
     criteria3:
       "Demonstrated high level of competence in the machine design, successfully solving a problem through the use of a variety of appropriate processes and simple machines.",
     criteria3Points: "16-20 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 20,
   },
   {
@@ -28,7 +28,7 @@ export const machineDesignQuestions = [
     criteria3:
       "All or nearly all materials are recycled or repurposed and used in a highly resourceful and effective way.",
     criteria3Points: "16-20 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 20,
   },
   {
@@ -44,7 +44,7 @@ export const machineDesignQuestions = [
     criteria3:
       "Most steps rely on creative use of everyday items and materials in unexpected or different wavs. Highly innovative use of materials to construct machine.",
     criteria3Points: "16-20 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 20,
   },
   {
@@ -67,7 +67,7 @@ export const machineDesignQuestions = [
     criteria3Senior:
       "Demonstrated competence of all Advanced Components and precise integration with other steps.",
     criteria3Points: "16-20 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 20,
   },
   {
@@ -83,7 +83,7 @@ export const machineDesignQuestions = [
     criteria3:
       "Most steps demonstrated a higher degree of difficulty, reliability, and precise transfer of energy.",
     criteria3Points: "16-20 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 20,
   },
   {
@@ -99,7 +99,7 @@ export const machineDesignQuestions = [
     criteria3:
       "All or nearly all steps are arranged in a logical sequence and exceptional use of energy transfer",
     criteria3Points: "16-20 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 20,
   },
   {
@@ -113,7 +113,7 @@ export const machineDesignQuestions = [
     criteria3:
       "Machine executed the task or end goal exceptionally and completelv.",
     criteria3Points: "13-15 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 15,
   },
   {
@@ -129,7 +129,7 @@ export const machineDesignQuestions = [
     criteria3:
       "Centralized theme is highly developed, cleaver and clearly integrated through all aspects of the machine.",
     criteria3Points: "13-15 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 15,
   },
   {

@@ -44,12 +44,16 @@ import { useTheme as useMuiTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import theme from "../../theme";
 import toast from "react-hot-toast";
+import ScoreInput from "../ScoreInput";
+import { useFieldErrors } from "../../utils/useFieldErrors";
 
 // ==============================
 // Store Hooks
 // ==============================
 import { bulkScoreKey, useScoreSheetStore } from "../../store/primary_stores/scoreSheetStore";
 import BulkScoreLoadError from "./BulkScoreLoadError";
+import { useScoreDraft } from "../../utils/useScoreDraft";
+import DraftRestoredNotice from "../DraftRestoredNotice";
 import { useMapScoreSheetStore } from "../../store/map_stores/mapScoreSheetStore";
 
 // ==============================
@@ -91,6 +95,9 @@ export default function MultiTeamScoreSheet({
     {}
   );
   const [openAreYouSure, setOpenAreYouSure] = useState(false);
+  const { hasFieldErrors, setFieldError } = useFieldErrors();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   // Form data state: teamId -> questionId -> value
   const [formData, setFormData] = useState<{
@@ -104,6 +111,7 @@ export default function MultiTeamScoreSheet({
     (state) => state.multipleScoreSheets
   );
   const bulkLoad = useScoreSheetStore((state) => state.bulkLoad);
+  const bulkWritePending = useScoreSheetStore((state) => state.bulkWritePending);
   const fetchMultipleScoreSheets = useScoreSheetStore(
     (state) => state.fetchMultipleScoreSheets
   );
@@ -237,6 +245,17 @@ export default function MultiTeamScoreSheet({
     []
   );
 
+  // Keep typed-but-unsaved scores across a refresh (#11)
+  const draftKey = judgeId && teamIds.length
+    ? `multi:${judgeId}:${sheetType}:${[...teamIds].sort((a, b) => a - b).join(",")}`
+    : null;
+  const { restored, startSave, discardDraft } = useScoreDraft({
+    draftKey,
+    ready: loadState === "ready" && !!multipleScoreSheets,
+    values: formData,
+    setValues: setFormData,
+  });
+
   const teamToSheetMap = useMemo(() => {
     if (!multipleScoreSheets) return new Map();
     return new Map(multipleScoreSheets.map((sheet) => [sheet.teamId, sheet]));
@@ -244,6 +263,10 @@ export default function MultiTeamScoreSheet({
 
   const handleSaveScoreSheets = useCallback(async () => {
     if (!multipleScoreSheets || multipleScoreSheets.length === 0) return;
+    if (hasFieldErrors) {
+      toast.error("Fix the scores marked in red before saving.");
+      return;
+    }
 
     const updatedSheets: Array<{
       id: number;
@@ -277,7 +300,14 @@ export default function MultiTeamScoreSheet({
     }
 
     if (updatedSheets.length > 0) {
-      await updateMultipleScores(updatedSheets);
+      const markSent = startSave();
+      try {
+        await updateMultipleScores(updatedSheets);
+      } catch {
+        // The store reports failed saves. Leave the recovery draft intact.
+        return;
+      }
+      markSent();
       toast.success("Scores saved successfully!");
 
       if (judgeId) {
@@ -294,6 +324,8 @@ export default function MultiTeamScoreSheet({
     updateMultipleScores,
     judgeId,
     fetchScoreSheetsByJudge,
+    hasFieldErrors,
+    startSave,
   ]);
 
   const allFieldsFilled = useMemo(() => {
@@ -303,22 +335,24 @@ export default function MultiTeamScoreSheet({
       const data = formData[team.id];
       if (!data) return false;
 
-      const complete = Object.keys(data).every((key) => {
-        const id = Number(key);
-        return (
-          id === 9 ||
-          (data[id] !== undefined && data[id] !== "" && data[id] !== 0)
+      // 0 is a valid score; comments (9) are optional.
+      const complete = questions
+        .filter((question) => question.id !== 9)
+        .every((question) =>
+          data[question.id] !== undefined &&
+          data[question.id] !== null &&
+          data[question.id] !== ""
         );
-      });
 
       if (!complete) return false;
     }
 
     return true;
-  }, [multipleScoreSheets, filteredTeams, formData]);
+  }, [multipleScoreSheets, filteredTeams, formData, questions]);
 
   const handleSubmit = useCallback(async () => {
     if (!multipleScoreSheets || multipleScoreSheets.length === 0) return;
+    if (isSubmittingRef.current) return;
 
     const updatedSheets: Array<any> = [];
 
@@ -342,9 +376,13 @@ export default function MultiTeamScoreSheet({
       }
     }
 
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
     try {
       if (updatedSheets.length > 0) {
+        const markSent = startSave();
         await submitMultipleScoreSheets(updatedSheets);
+        markSent();
 
         if (judgeId) {
           fetchScoreSheetsByJudge(judgeId).catch(() => {});
@@ -355,6 +393,9 @@ export default function MultiTeamScoreSheet({
     } catch (error) {
       console.error("Unable to submit all team scoresheets:", error);
       setOpenAreYouSure(false);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   }, [
     multipleScoreSheets,
@@ -363,6 +404,7 @@ export default function MultiTeamScoreSheet({
     teamToSheetMap,
     sheetType,
     submitMultipleScoreSheets,
+    startSave,
     judgeId,
     fetchScoreSheetsByJudge,
     navigate,
@@ -727,6 +769,8 @@ export default function MultiTeamScoreSheet({
               "opacity 0.4s ease-in-out, transform 0.4s ease-in-out",
           }}
         >
+          {restored && <DraftRestoredNotice onDiscard={discardDraft} />}
+
           {/* Action buttons */}
           <Box
             sx={{
@@ -742,6 +786,7 @@ export default function MultiTeamScoreSheet({
             <Button
               variant="contained"
               onClick={handleSaveScoreSheets}
+              disabled={bulkWritePending}
               sx={{
                 bgcolor: theme.palette.success.main,
                 "&:hover": { bgcolor: theme.palette.success.dark },
@@ -896,65 +941,29 @@ export default function MultiTeamScoreSheet({
                                   gap: 0.5,
                                 }}
                               >
-                                <TextField
-                                  type="number"
+                                <ScoreInput
                                   size="small"
-                                  value={
-                                    formData[team.id] &&
-                                    formData[team.id][question.id] !==
-                                      undefined &&
-                                    formData[team.id][question.id] !== null &&
-                                    formData[team.id][question.id] !== "" &&
-                                    formData[team.id][question.id] !== 0
-                                      ? formData[team.id][question.id]
-                                      : ""
-                                  }
+                                  slotProps={{
+                                    htmlInput: {
+                                      "aria-label": `${team.name}: ${question.questionText}`,
+                                    },
+                                  }}
+                                  value={formData[team.id]?.[question.id]}
+                                  low={question.lowPoints}
+                                  high={question.highPoints}
                                   onClick={(e) => e.stopPropagation()}
-                                  onWheel={(e) => {
-                                    const inputElement =
-                                      e.target as HTMLInputElement;
-                                    inputElement.blur();
-                                  }}
-                                  onChange={(e) => {
-                                    let value:
-                                      | number
-                                      | string
-                                      | undefined = e.target.value;
-
-                                    if (value === "") {
-                                      value = undefined;
-                                    } else if (
-                                      Number(value) < question.lowPoints
-                                    ) {
-                                      value = undefined;
-                                    } else if (
-                                      Number(value) > question.highPoints
-                                    ) {
-                                      value = undefined;
-                                    } else {
-                                      value = Number(value);
-                                    }
-
-                                    handleScoreChange(
-                                      team.id,
-                                      question.id,
-                                      value
-                                    );
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (
-                                      e.key === "ArrowUp" ||
-                                      e.key === "ArrowDown"
-                                    ) {
-                                      e.preventDefault();
-                                    }
-                                  }}
-                                  inputProps={{
-                                    min: question.lowPoints,
-                                    max: question.highPoints,
-                                    step: 0.5,
-                                  }}
+                                  onScoreChange={(value) =>
+                                    handleScoreChange(team.id, question.id, value)
+                                  }
+                                  onErrorChange={(hasError) =>
+                                    setFieldError(`${team.id}-${question.id}`, hasError)
+                                  }
                                   sx={{
+                                    "& .MuiFormHelperText-root": {
+                                      mx: 0,
+                                      fontSize: "0.65rem",
+                                      lineHeight: 1.2,
+                                    },
                                     width: "70px",
                                     "& .MuiInputBase-input": {
                                       fontSize: "0.75rem",
@@ -972,7 +981,6 @@ export default function MultiTeamScoreSheet({
                                     {formData[team.id][question.id] ===
                                       undefined ||
                                     formData[team.id][question.id] === "" ||
-                                    formData[team.id][question.id] === 0 ||
                                     formData[team.id][question.id] ===
                                       null ? (
                                       <CloseIcon
@@ -993,20 +1001,13 @@ export default function MultiTeamScoreSheet({
                                 size="small"
                                 multiline
                                 placeholder="Comments"
-                                value={
-                                  formData[team.id] &&
-                                  formData[team.id][question.id] !== undefined
-                                    ? formData[team.id][question.id]
-                                    : ""
-                                }
+                                value={formData[team.id]?.[question.id] ?? ""}
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={(e) =>
                                   handleScoreChange(
                                     team.id,
                                     question.id,
                                     e.target.value
-                                      ? String(e.target.value)
-                                      : undefined
                                   )
                                 }
                                 sx={{
@@ -1167,65 +1168,29 @@ export default function MultiTeamScoreSheet({
                           <TableCell key={team.id} align="center">
                             {question.id !== 9 ? (
                               <>
-                                <TextField
-                                  onClick={(e) => e.stopPropagation()}
-                                  type="number"
+                                <ScoreInput
                                   size="small"
-                                  value={
-                                    formData[team.id] &&
-                                    formData[team.id][question.id] !==
-                                      undefined &&
-                                    formData[team.id][question.id] !== null &&
-                                    formData[team.id][question.id] !== "" &&
-                                    formData[team.id][question.id] !== 0
-                                      ? formData[team.id][question.id]
-                                      : ""
+                                  slotProps={{
+                                    htmlInput: {
+                                      "aria-label": `${team.name}: ${question.questionText}`,
+                                    },
+                                  }}
+                                  value={formData[team.id]?.[question.id]}
+                                  low={question.lowPoints}
+                                  high={question.highPoints}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onScoreChange={(value) =>
+                                    handleScoreChange(team.id, question.id, value)
                                   }
-                                  onWheel={(e) => {
-                                    const inputElement =
-                                      e.target as HTMLInputElement;
-                                    inputElement.blur();
-                                  }}
-                                  onChange={(e) => {
-                                    let value:
-                                      | number
-                                      | string
-                                      | undefined = e.target.value;
-
-                                    if (value === "") {
-                                      value = undefined;
-                                    } else if (
-                                      Number(value) < question.lowPoints
-                                    ) {
-                                      value = undefined;
-                                    } else if (
-                                      Number(value) > question.highPoints
-                                    ) {
-                                      value = undefined;
-                                    } else {
-                                      value = Number(value);
-                                    }
-
-                                    handleScoreChange(
-                                      team.id,
-                                      question.id,
-                                      value
-                                    );
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (
-                                      e.key === "ArrowUp" ||
-                                      e.key === "ArrowDown"
-                                    ) {
-                                      e.preventDefault();
-                                    }
-                                  }}
-                                  inputProps={{
-                                    min: question.lowPoints,
-                                    max: question.highPoints,
-                                    step: 0.5,
-                                  }}
+                                  onErrorChange={(hasError) =>
+                                    setFieldError(`${team.id}-${question.id}`, hasError)
+                                  }
                                   sx={{
+                                    "& .MuiFormHelperText-root": {
+                                      mx: 0,
+                                      fontSize: "0.65rem",
+                                      lineHeight: 1.2,
+                                    },
                                     width: { xs: "60px", sm: "75px" },
                                     "& .MuiInputBase-input": {
                                       fontSize: {
@@ -1250,7 +1215,6 @@ export default function MultiTeamScoreSheet({
                                     {formData[team.id][question.id] ===
                                       undefined ||
                                     formData[team.id][question.id] === "" ||
-                                    formData[team.id][question.id] === 0 ||
                                     formData[team.id][question.id] ===
                                       null ? (
                                       <CloseIcon
@@ -1272,19 +1236,12 @@ export default function MultiTeamScoreSheet({
                                 size="small"
                                 multiline
                                 placeholder="Comments"
-                                value={
-                                  formData[team.id] &&
-                                  formData[team.id][question.id] !== undefined
-                                    ? formData[team.id][question.id]
-                                    : ""
-                                }
+                                value={formData[team.id]?.[question.id] ?? ""}
                                 onChange={(e) =>
                                   handleScoreChange(
                                     team.id,
                                     question.id,
                                     e.target.value
-                                      ? String(e.target.value)
-                                      : undefined
                                   )
                                 }
                                 sx={{
@@ -1353,7 +1310,7 @@ export default function MultiTeamScoreSheet({
           <Button
             variant="contained"
             onClick={() => setOpenAreYouSure(true)}
-            disabled={!allFieldsFilled}
+            disabled={!allFieldsFilled || hasFieldErrors || isSubmitting || bulkWritePending}
             sx={{
               mt: { xs: 2, sm: 3 },
               bgcolor: theme.palette.success.main,
@@ -1367,7 +1324,7 @@ export default function MultiTeamScoreSheet({
               fontWeight: 600,
             }}
           >
-            Submit All
+            {isSubmitting ? "Submitting…" : "Submit All"}
           </Button>
 
           <AreYouSureModal

@@ -11,7 +11,7 @@ export const presentationQuestions = [
     criteria3:
       "Attention capturing introduction to machine concept and all team members.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -26,7 +26,7 @@ export const presentationQuestions = [
     criteria3:
       "Machine storyline is well developed, explained, and clearly integrated with theme.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -42,7 +42,7 @@ export const presentationQuestions = [
     criteria3:
       "Thoroughly communicated understanding of Engineering Design Process and how it was utilized for the build with detailed, relevant examples.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -64,7 +64,7 @@ export const presentationQuestions = [
     criteria3Senior:
       "Clear explanation of primary Advanced Component and detailed explanation of STEM processes involved.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -81,7 +81,7 @@ export const presentationQuestions = [
     criteria3:
       "Clearly communicated understanding and comprehensive explanation of machine steps including 4 or more (age appropriate) scientific and engineering principles related to how the machine operates (energy transfer, physics, etc.)",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -95,7 +95,7 @@ export const presentationQuestions = [
     criteria3:
       "Clear explanation of challenge(s) faced by team and reflection or growth from it.",
     criteria3Points: "4-5 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 5,
   },
   {
@@ -111,7 +111,7 @@ export const presentationQuestions = [
     criteria3:
       "All members contributed to the machine and were actively engaged in the presentation and supportive of members talking.",
     criteria3Points: "7-10 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 10,
   },
   {
@@ -127,7 +127,7 @@ export const presentationQuestions = [
     criteria3:
       "Strong/appropriate eye contact, enthusiasm, or organization, exceptional delivery and confidence when answering questions.",
     criteria3Points: "7-10 pts",
-    lowPoints: 1,
+    lowPoints: 0,
     highPoints: 10,
   },
   {

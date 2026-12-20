@@ -20,14 +20,20 @@ import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import theme from "../../theme";
 import { useNavigate } from "react-router-dom";
-import { useMapScoreSheetStore } from "../../store/map_stores/mapScoreSheetStore";
 import { useScoreSheetStore } from "../../store/primary_stores/scoreSheetStore";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CircularProgress from "@mui/material/CircularProgress";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckIcon from "@mui/icons-material/Check";
 import AreYouSureModal from "../Modals/AreYouSureModal";
 import toast from "react-hot-toast";
+import ScoreInput from "../ScoreInput";
+import { useScoreSheetLoader } from "../../utils/useScoreSheetLoader";
+import BulkScoreLoadError from "./BulkScoreLoadError";
+import { useScoreDraft } from "../../utils/useScoreDraft";
+import DraftRestoredNotice from "../DraftRestoredNotice";
+import { useFieldErrors } from "../../utils/useFieldErrors";
+import { syncFromServer, type ServerSnapshot } from "../../utils/syncFromServer";
 
 type IScoreSheetTableProps = {
   sheetType: number;
@@ -49,16 +55,12 @@ export default function ScoreSheetTableRedesign({
   const [openRows, setOpenRows] = React.useState<{ [key: number]: boolean }>(
     {}
   );
-  const { fetchScoreSheetWithData } = useMapScoreSheetStore();
-  const {
-    scoreSheet,
-    isLoadingScoreSheet,
-    updateScores,
-    submitScoreSheet,
-    clearScoreSheet,
-    setScoreSheet,
-  } = useScoreSheetStore();
+  const { scoreSheet, updateScores, submitScoreSheet, clearScoreSheet } =
+    useScoreSheetStore();
+  const { loadStatus, reload } = useScoreSheetLoader(judgeId, teamId, sheetType);
   const [openAreYouSure, setOpenAreYouSure] = useState(false);
+  const { hasFieldErrors, setFieldError } = useFieldErrors();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const navigate = useNavigate();
 
@@ -69,26 +71,6 @@ export default function ScoreSheetTableRedesign({
     }));
   };
 
-  useEffect(() => {
-    if (teamId && judgeId) {
-      clearScoreSheet();
-      
-      // Use optimized method that gets both mapping and data in one call
-      fetchScoreSheetWithData(judgeId, teamId, sheetType)
-        .then((scoresheetData) => {
-          // Set the scoresheet data directly without needing a second API call
-          setScoreSheet(scoresheetData);
-        })
-        .catch((error) => {
-          console.error('Error fetching scoresheet:', error);
-        });
-    }
-  }, [teamId, judgeId, sheetType]); // Added sheetType to dependencies, removed clearScoreSheet and fetchScoreSheetId
-
-  /**
-   * Remove the second useEffect since we now get the data directly in the first call
-   * This eliminates the unnecessary second API call and loading state
-   */
 
   const [formData, setFormData] = useState<{
     [key: number]: number | string | undefined;
@@ -103,9 +85,10 @@ export default function ScoreSheetTableRedesign({
     8: undefined,
   });
 
+  const formSync = useRef<ServerSnapshot<typeof formData>>(null);
   useEffect(() => {
     if (scoreSheet) {
-      setFormData({
+      syncFromServer(formSync, scoreSheet.id, {
         1: scoreSheet.field1,
         2: scoreSheet.field2,
         3: scoreSheet.field3,
@@ -114,8 +97,9 @@ export default function ScoreSheetTableRedesign({
         6: scoreSheet.field6,
         7: scoreSheet.field7,
         8: scoreSheet.field9,
-      });
+      }, setFormData);
     } else {
+      formSync.current = null;
       setFormData({});
     }
   }, [scoreSheet]); // Removed judgeId, teamId as they're not needed for form data updates
@@ -133,6 +117,14 @@ export default function ScoreSheetTableRedesign({
     };
   }, [clearScoreSheet]);
 
+  // Keep typed-but-unsaved scores across a refresh (#11)
+  const { restored, startSave, discardDraft } = useScoreDraft({
+    draftKey: judgeId && teamId ? `${judgeId}:${teamId}:${sheetType}` : null,
+    ready: loadStatus === "ready" && !!scoreSheet,
+    values: formData,
+    setValues: setFormData,
+  });
+
   const handleScoreChange = (
     questionId: number,
     value: number | string | undefined
@@ -144,45 +136,42 @@ export default function ScoreSheetTableRedesign({
   };
 
   const handleSaveScoreSheet = () => {
-    if (scoreSheet) {
-      updateScores({
-        id: scoreSheet.id,
-        field1: formData[1],
-        field2: formData[2],
-        field3: formData[3],
-        field4: formData[4],
-        field5: formData[5],
-        field6: formData[6],
-        field7: formData[7],
-        field8: formData[8]?.toString(),
-      });
+    if (hasFieldErrors) {
+      toast.error("Fix the scores marked in red before saving.");
+      return;
     }
-  };
-
-  const allFieldsFilled = () => {
-    const allFilled = Object.keys(formData).every((key) => {
-      const fieldId = Number(key);
-      if (fieldId === 8) {
-        return true;
-      }
-
-      const isFilled =
-        formData[fieldId] !== undefined &&
-        formData[fieldId] !== 0 &&
-        formData[fieldId] !== "";
-
-      return isFilled;
-    });
-    return allFilled;
+    if (!scoreSheet) {
+      toast.error("This scoresheet isn't loaded, so nothing was saved.");
+      return;
+    }
+    const markSent = startSave();
+    updateScores({
+      id: scoreSheet.id,
+      field1: formData[1],
+      field2: formData[2],
+      field3: formData[3],
+      field4: formData[4],
+      field5: formData[5],
+      field6: formData[6],
+      field7: formData[7],
+      // The comment box is question 8 on screen but is stored in field9
+      // (the backend ignores field8 on redesign sheets).
+      field9: formData[8]?.toString(),
+    })
+      .then(markSent)
+      .catch(() => {
+        // updateScores already shows the error toast; the draft is kept.
+      });
   };
 
   const getIncompleteRows = () => {
     return questions
       .filter(
         (question) =>
-          formData[question.id] === undefined ||
-          formData[question.id] === "" ||
-          formData[question.id] === 0
+          question.field !== "Comments" &&
+          (formData[question.id] === undefined ||
+            formData[question.id] === null ||
+            formData[question.id] === "")
       )
       .map((question) => question.id);
   };
@@ -208,22 +197,29 @@ export default function ScoreSheetTableRedesign({
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (!scoreSheet) {
+      toast.error("This scoresheet isn't loaded, so nothing was submitted.");
+      setOpenAreYouSure(false);
+      return;
+    }
+    setIsSubmitting(true);
     try {
-      if (scoreSheet) {
-        await submitScoreSheet({
-          id: scoreSheet.id,
-          isSubmitted: true,
-          sheetType: sheetType,
-          field1: formData[1],
-          field2: formData[2],
-          field3: formData[3],
-          field4: formData[4],
-          field5: formData[5],
-          field6: formData[6],
-          field7: formData[7],
-          field9: formData[8]?.toString(),
-        });
-      }
+      const markSent = startSave();
+      await submitScoreSheet({
+        id: scoreSheet.id,
+        isSubmitted: true,
+        sheetType: sheetType,
+        field1: formData[1],
+        field2: formData[2],
+        field3: formData[3],
+        field4: formData[4],
+        field5: formData[5],
+        field6: formData[6],
+        field7: formData[7],
+        field9: formData[8]?.toString(),
+      });
+      markSent();
       setOpenAreYouSure(false);
       
       // Small delay to ensure toast is visible before navigation
@@ -231,13 +227,24 @@ export default function ScoreSheetTableRedesign({
         navigate(-1);
       }, 100);
     } catch (error) {
+      // submitScoreSheet already shows the error toast
       console.error('Error submitting redesign scoresheet:', error);
-      toast.error("Failed to submit redesign scoresheet. Please try again.");
       setOpenAreYouSure(false);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  return isLoadingScoreSheet ? (
+  if (loadStatus === "error") {
+    return (
+      <BulkScoreLoadError
+        message="This scoresheet could not be loaded, so nothing can be entered or saved yet. Check the connection and try again."
+        onRetry={reload}
+      />
+    );
+  }
+
+  return loadStatus === "loading" ? (
     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
       <CircularProgress />
     </Box>
@@ -386,6 +393,8 @@ export default function ScoreSheetTableRedesign({
             Collapse All
           </Button>
         </Box>
+        {restored && <DraftRestoredNotice onDiscard={discardDraft} />}
+
         <Divider sx={{ mb: 2 }} />
 
         {/* Scoring table: each question row can be expanded to show criteria + input */}
@@ -433,7 +442,7 @@ export default function ScoreSheetTableRedesign({
                     <TableCell align="right" scope="row" sx={{ width: 56, fontSize: 1 }}>
                       {/* For questions 1..7 show a check/close icon; question 8 is comments */}
                       {question.id != 8 &&
-                        (formData[question.id] === undefined || formData[question.id] === 0 || formData[question.id] === "" || formData[question.id] === null ? (
+                        (formData[question.id] === undefined || formData[question.id] === "" || formData[question.id] === null ? (
                           <CloseIcon sx={{ color: theme.palette.error.main }} />
                         ) : (
                           <CheckIcon sx={{ color: theme.palette.success.main }} />
@@ -515,50 +524,20 @@ export default function ScoreSheetTableRedesign({
                                 maxWidth: { xs: "100px", sm: "140px" },
                                 mx: { xs: 0.5, sm: 2 }
                               }}>
-                                <TextField
-                                  id="outlined-number"
+                                <ScoreInput
+                                  id={`score-${question.id}`}
                                   label="Score"
-                                  type="number"
-                                  value={
-                                    formData[question.id] !== undefined && 
-                                    formData[question.id] !== null && 
-                                    formData[question.id] !== "" &&
-                                    formData[question.id] !== 0
-                                      ? formData[question.id]
-                                      : ""
+                                  value={formData[question.id]}
+                                  low={question.lowPoints}
+                                  high={question.highPoints}
+                                  onScoreChange={(value) =>
+                                    handleScoreChange(question.id, value)
                                   }
-                                  onWheel={(e) => {
-                                    const inputElement = e.target as HTMLInputElement;
-                                    inputElement.blur();
-                                  }}
-                                  onChange={(e) => {
-                                    let value = e.target.value;
-                                    if (value !== undefined) {
-                                      if (value === "") {
-                                        value = "";
-                                      } else if (value < question.lowPoints) {
-                                        value = "";
-                                      } else if (value > question.highPoints) {
-                                        value = "";
-                                      }
-                                    }
-                                    handleScoreChange(question.id, value);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                                      e.preventDefault();
-                                    }
-                                  }}
-                                  slotProps={{
-                                    inputLabel: {
-                                      shrink: true,
-                                    },
-                                    htmlInput: {
-                                      min: question.lowPoints,
-                                      max: question.highPoints,
-                                      step: 0.5,
-                                    },
-                                  }}
+                                  onErrorChange={(hasError) =>
+                                    setFieldError(question.id, hasError)
+                                  }
+                                  hint={`Allowed: ${question.lowPoints} – ${question.highPoints}`}
+                                  slotProps={{ inputLabel: { shrink: true } }}
                                   sx={{ 
                                     width: "100%",
                                     "& .MuiOutlinedInput-root": {
@@ -586,16 +565,9 @@ export default function ScoreSheetTableRedesign({
                               label="Enter Comments"
                               multiline
                               maxRows={4}
-                              value={
-                                formData[question.id] !== undefined
-                                  ? formData[question.id]
-                                  : ""
-                              }
+                              value={formData[question.id] ?? ""}
                               onChange={(e) =>
-                                handleScoreChange(
-                                  question.id,
-                                  e.target.value ? String(e.target.value) : undefined
-                                )
+                                handleScoreChange(question.id, e.target.value)
                               }
                               sx={{ 
                                 width: "90%",
@@ -620,7 +592,7 @@ export default function ScoreSheetTableRedesign({
         <Button
           variant="contained"
           onClick={() => setOpenAreYouSure(true)}
-          disabled={!allFieldsFilled()}
+          disabled={getIncompleteRows().length > 0 || hasFieldErrors || isSubmitting}
           sx={{
             mt: 3,
             bgcolor: theme.palette.success.main,
@@ -632,7 +604,7 @@ export default function ScoreSheetTableRedesign({
             borderRadius: 2,
           }}
         >
-          Submit
+          {isSubmitting ? "Submitting…" : "Submit"}
         </Button>
         <AreYouSureModal
           open={openAreYouSure}

@@ -20,19 +20,26 @@ import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import theme from "../../theme";
 import { useNavigate } from "react-router-dom";
-import { useMapScoreSheetStore } from "../../store/map_stores/mapScoreSheetStore";
 import { useScoreSheetStore } from "../../store/primary_stores/scoreSheetStore";
 import { useEffect, useState } from "react";
 import CircularProgress from "@mui/material/CircularProgress";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckIcon from "@mui/icons-material/Check";
 import AreYouSureModal from "../Modals/AreYouSureModal";
+import ScoreInput from "../ScoreInput";
+import { useScoreSheetLoader } from "../../utils/useScoreSheetLoader";
+import BulkScoreLoadError from "./BulkScoreLoadError";
+import { useScoreDraft } from "../../utils/useScoreDraft";
+import DraftRestoredNotice from "../DraftRestoredNotice";
+import { penaltyCountFromPoints } from "../../utils/penalties";
+import { useFieldErrors } from "../../utils/useFieldErrors";
 import PenaltyCategory from "../PenaltyCategory";
 import { machineDesignQuestions } from "../../data/machineDesignQuestions";
 import { presentationQuestions } from "../../data/presentationQuestions";
-import { generalPenaltiesQuestions } from "../../data/generalPenaltiesQuestions";
+import { activeGeneralPenalties, generalPenaltiesQuestions } from "../../data/generalPenaltiesQuestions";
 import { runPenaltiesQuestions } from "../../data/runPenaltiesQuestions";
 import toast from "react-hot-toast";
+import { syncFromServer, type ServerSnapshot } from "../../utils/syncFromServer";
 
 /**
  * Props that control which sheet to load and how to render it
@@ -66,18 +73,13 @@ export default function ChampionshipScoreSheetTable({
   const [openQuestions, setOpenQuestions] = React.useState<{ [key: number]: boolean }>({});
 
   // Store hooks for retrieving the score sheet mapping and data
-  const { fetchScoreSheetWithData } = useMapScoreSheetStore();
-  const {
-    scoreSheet,
-    isLoadingScoreSheet,
-    updateScores,
-    submitScoreSheet,
-    clearScoreSheet,
-    setScoreSheet,
-  } = useScoreSheetStore();
+  const { scoreSheet, updateScores, submitScoreSheet } = useScoreSheetStore();
+  const { loadStatus, reload } = useScoreSheetLoader(judgeId, teamId, sheetType);
 
   // Confirm-submit modal
   const [openAreYouSure, setOpenAreYouSure] = useState(false);
+  const { hasFieldErrors, setFieldError } = useFieldErrors();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form data state for scoring questions
   const [formData, setFormData] = useState<{ [key: number]: number | string | undefined }>({
@@ -126,39 +128,15 @@ export default function ChampionshipScoreSheetTable({
     }));
   };
 
-  /**
-   * On mount / when team/judge change:
-   * fetch both the scoreSheetId and the full scoresheet data in one optimized call
-   */
-  useEffect(() => {
-    if (teamId && judgeId) {
-      // Clear the current scoresheet to prevent showing old data
-      clearScoreSheet();
-      
-      // Use optimized method that gets both mapping and data in one call
-      fetchScoreSheetWithData(judgeId, teamId, sheetType)
-        .then((scoresheetData) => {
-          // Set the scoresheet data directly without needing a second API call
-          setScoreSheet(scoresheetData);
-        })
-        .catch((error) => {
-          console.error('Error fetching scoresheet:', error);
-        });
-    }
-  }, [teamId, judgeId, sheetType]); // Added sheetType to dependencies, removed clearScoreSheet and fetchScoreSheetId
 
-  /**
-   * Remove the second useEffect since we now get the data directly in the first call
-   * This eliminates the unnecessary second API call and loading state
-   */
-
+  const formSync = React.useRef<ServerSnapshot<typeof formData>>(null);
   /**
    * When scoreSheet data arrives:
    * populate formData with existing values from the database
    */
   useEffect(() => {
     if (scoreSheet) {
-      setFormData({
+      syncFromServer(formSync, scoreSheet.id, {
         1: scoreSheet.field1,
         2: scoreSheet.field2,
         3: scoreSheet.field3,
@@ -177,12 +155,14 @@ export default function ChampionshipScoreSheetTable({
         16: scoreSheet.field16,
         17: scoreSheet.field17,
         18: scoreSheet.field18,
-      });
+      }, setFormData);
     } else {
+      formSync.current = null;
       setFormData({});
     }
   }, [scoreSheet]);
 
+  const penaltySync = React.useRef<ServerSnapshot<typeof penaltyState>>(null);
   /**
    * Initialize penalty state from scoresheet data
    */
@@ -194,12 +174,7 @@ export default function ChampionshipScoreSheetTable({
       generalPenaltiesQuestions.forEach((penalty, index) => {
         const fieldNumber = 19 + index;
         const fieldValue = Number(getattr(scoreSheet, `field${fieldNumber}`, 0)) || 0;
-        // Convert penalty points back to penalty state
-        // For checkboxes: penalty points / point value = 0 or 1
-        // For increments: penalty points / point value = count
-        const pointValue = Number(penalty.pointValue) || 0;
-        const penaltyStateValue = pointValue !== 0 ? fieldValue / pointValue : 0;
-        initialPenaltyState[`general_${penalty.id}`] = penaltyStateValue;
+        initialPenaltyState[`general_${penalty.id}`] = penaltyCountFromPoints(fieldValue, penalty);
       });
       
       // Initialize run penalties (fields 26-42) - skip field9 (id 9) as it's empty
@@ -210,17 +185,36 @@ export default function ChampionshipScoreSheetTable({
         
         const fieldNumber = 26 + runPenaltyFieldIndex;
         const fieldValue = Number(getattr(scoreSheet, `field${fieldNumber}`, 0)) || 0;
-        const pointValue = Number(penalty.pointValue) || 0;
-        const penaltyStateValue = pointValue !== 0 ? fieldValue / pointValue : 0;
-        initialPenaltyState[`run_${penalty.id}`] = penaltyStateValue;
+        initialPenaltyState[`run_${penalty.id}`] = penaltyCountFromPoints(fieldValue, penalty);
         runPenaltyFieldIndex++;
       });
       
-      setPenaltyState(initialPenaltyState);
+      syncFromServer(penaltySync, scoreSheet.id, initialPenaltyState, setPenaltyState);
     } else {
+      penaltySync.current = null;
       setPenaltyState({});
     }
   }, [scoreSheet]);
+
+  // Keep typed-but-unsaved scores and penalties across a refresh (#11)
+  const draftValues = React.useMemo(
+    () => ({ form: formData, penalties: penaltyState }),
+    [formData, penaltyState]
+  );
+  const setDraftValues = React.useCallback(
+    (values: { form: typeof formData; penalties: typeof penaltyState }) => {
+      setFormData(values.form ?? {});
+      setPenaltyState(values.penalties ?? {});
+    },
+    []
+  );
+  const { restored, startSave, discardDraft } = useScoreDraft({
+    draftKey: judgeId && teamId ? `${judgeId}:${teamId}:${sheetType}` : null,
+    ready: loadStatus === "ready" && !!scoreSheet,
+    values: draftValues,
+    setValues: setDraftValues,
+    disabled: !!scoreSheet?.isSubmitted,
+  });
 
   // Helper function to safely get field values
   const getattr = (obj: any, field: string, defaultValue: any) => {
@@ -290,7 +284,109 @@ export default function ChampionshipScoreSheetTable({
    * Save the score sheet (draft)
    */
   const handleSaveScoreSheet = () => {
-    if (scoreSheet) {
+    if (hasFieldErrors) {
+      toast.error("Fix the scores marked in red before saving.");
+      return;
+    }
+    if (!scoreSheet) {
+      toast.error("This scoresheet isn't loaded, so nothing was saved.");
+      return;
+    }
+    const allFields: { [key: string]: number | string } = {};
+    
+    // Add all form data fields (Machine Design, Presentation, Comments)
+    Object.keys(formData).forEach((key) => {
+      const questionId = Number(key);
+      const value = formData[questionId];
+      
+      // Handle different field types
+      if (questionId === 9 || questionId === 18) {
+        // Comment fields - convert null/undefined to empty string
+        allFields[`field${questionId}`] = value !== undefined && value !== null ? value : "";
+      } else {
+        // Score fields - convert null/undefined to 0
+        allFields[`field${questionId}`] = value !== undefined && value !== null ? value : 0;
+      }
+    });
+
+    // Add penalty fields (mapped to fields 19+)
+    // General Penalties: fields 19-25 (7 questions)
+    generalPenaltiesQuestions.forEach((penalty, index) => {
+      const fieldNumber = 19 + index;
+      const penaltyValue = Number(penaltyState[`general_${penalty.id}`]) || 0;
+      const pointValue = Number(penalty.pointValue) || 0;
+      const fieldValue = penaltyValue * pointValue;
+      allFields[`field${fieldNumber}`] = fieldValue;
+    });
+
+    // Run Penalties: fields 26-42 (17 questions, skipping empty id 9)
+    let runPenaltyFieldIndex = 0;
+    runPenaltiesQuestions.forEach((penalty) => {
+      // Skip the empty field9 (id 9) in run penalties
+      if (penalty.id === 9) return;
+      
+      const fieldNumber = 26 + runPenaltyFieldIndex;
+      const penaltyValue = Number(penaltyState[`run_${penalty.id}`]) || 0;
+      const pointValue = Number(penalty.pointValue) || 0;
+      const fieldValue = penaltyValue * pointValue;
+      allFields[`field${fieldNumber}`] = fieldValue;
+      runPenaltyFieldIndex++;
+    });
+
+    const markSent = startSave();
+    updateScores({
+      id: scoreSheet.id,
+      ...allFields,
+    })
+      .then(markSent)
+      .catch(() => {
+        // updateScores already shows the error toast; the draft is kept.
+      });
+  };
+
+  /**
+   * Check if Machine Design section is complete (fields 1-8)
+   */
+  const isMachineDesignComplete = () => {
+    const machineDesignQuestions = [1, 2, 3, 4, 5, 6, 7, 8];
+    return machineDesignQuestions.every((questionId) => {
+      return formData[questionId] !== undefined && 
+             formData[questionId] !== "" &&
+             formData[questionId] !== null;
+    });
+  };
+
+  /**
+   * Check if Presentation section is complete (fields 10-17)
+   */
+  const isPresentationComplete = () => {
+    const presentationQuestions = [10, 11, 12, 13, 14, 15, 16, 17];
+    return presentationQuestions.every((questionId) => {
+      return formData[questionId] !== undefined && 
+             formData[questionId] !== "" &&
+             formData[questionId] !== null;
+    });
+  };
+
+  /**
+   * Check if all required fields are filled
+   */
+  const allFieldsFilled = () => {
+    return isMachineDesignComplete() && isPresentationComplete();
+  };
+
+  /**
+   * Submit the sheet (finalize). Navigates back after success.
+   */
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (!scoreSheet) {
+      toast.error("This scoresheet isn't loaded, so nothing was submitted.");
+      setOpenAreYouSure(false);
+      return;
+    }
+    setIsSubmitting(true);
+    try {
       const allFields: { [key: string]: number | string } = {};
       
       // Add all form data fields (Machine Design, Presentation, Comments)
@@ -313,9 +409,12 @@ export default function ChampionshipScoreSheetTable({
       generalPenaltiesQuestions.forEach((penalty, index) => {
         const fieldNumber = 19 + index;
         const penaltyValue = Number(penaltyState[`general_${penalty.id}`]) || 0;
+        // Convert penalty state to actual penalty points
+        // For checkboxes: 1 = apply penalty, 0 = no penalty
+        // For increments: count = number of times penalty applies
         const pointValue = Number(penalty.pointValue) || 0;
-        const fieldValue = penaltyValue * pointValue;
-        allFields[`field${fieldNumber}`] = fieldValue;
+        const actualPenaltyPoints = penaltyValue * pointValue;
+        allFields[`field${fieldNumber}`] = actualPenaltyPoints;
       });
 
       // Run Penalties: fields 26-42 (17 questions, skipping empty id 9)
@@ -326,112 +425,23 @@ export default function ChampionshipScoreSheetTable({
         
         const fieldNumber = 26 + runPenaltyFieldIndex;
         const penaltyValue = Number(penaltyState[`run_${penalty.id}`]) || 0;
+        // Convert penalty state to actual penalty points
         const pointValue = Number(penalty.pointValue) || 0;
-        const fieldValue = penaltyValue * pointValue;
-        allFields[`field${fieldNumber}`] = fieldValue;
+        const actualPenaltyPoints = penaltyValue * pointValue;
+        allFields[`field${fieldNumber}`] = actualPenaltyPoints;
         runPenaltyFieldIndex++;
       });
 
-      updateScores({
+      const markSent = startSave();
+      await submitScoreSheet({
         id: scoreSheet.id,
+        isSubmitted: true,
+        sheetType: sheetType,
         ...allFields,
       });
-    }
-  };
-
-  /**
-   * Check if Machine Design section is complete (fields 1-8)
-   */
-  const isMachineDesignComplete = () => {
-    const machineDesignQuestions = [1, 2, 3, 4, 5, 6, 7, 8];
-    return machineDesignQuestions.every((questionId) => {
-      return formData[questionId] !== undefined && 
-             formData[questionId] !== 0 && 
-             formData[questionId] !== "" &&
-             formData[questionId] !== null;
-    });
-  };
-
-  /**
-   * Check if Presentation section is complete (fields 10-17)
-   */
-  const isPresentationComplete = () => {
-    const presentationQuestions = [10, 11, 12, 13, 14, 15, 16, 17];
-    return presentationQuestions.every((questionId) => {
-      return formData[questionId] !== undefined && 
-             formData[questionId] !== 0 && 
-             formData[questionId] !== "" &&
-             formData[questionId] !== null;
-    });
-  };
-
-  /**
-   * Check if all required fields are filled
-   */
-  const allFieldsFilled = () => {
-    return isMachineDesignComplete() && isPresentationComplete();
-  };
-
-  /**
-   * Submit the sheet (finalize). Navigates back after success.
-   */
-  const handleSubmit = async () => {
-    try {
-      if (scoreSheet) {
-        const allFields: { [key: string]: number | string } = {};
-        
-        // Add all form data fields (Machine Design, Presentation, Comments)
-        Object.keys(formData).forEach((key) => {
-          const questionId = Number(key);
-          const value = formData[questionId];
-          
-          // Handle different field types
-          if (questionId === 9 || questionId === 18) {
-            // Comment fields - convert null/undefined to empty string
-            allFields[`field${questionId}`] = value !== undefined && value !== null ? value : "";
-          } else {
-            // Score fields - convert null/undefined to 0
-            allFields[`field${questionId}`] = value !== undefined && value !== null ? value : 0;
-          }
-        });
-
-        // Add penalty fields (mapped to fields 19+)
-        // General Penalties: fields 19-25 (7 questions)
-        generalPenaltiesQuestions.forEach((penalty, index) => {
-          const fieldNumber = 19 + index;
-          const penaltyValue = Number(penaltyState[`general_${penalty.id}`]) || 0;
-          // Convert penalty state to actual penalty points
-          // For checkboxes: 1 = apply penalty, 0 = no penalty
-          // For increments: count = number of times penalty applies
-          const pointValue = Number(penalty.pointValue) || 0;
-          const actualPenaltyPoints = penaltyValue * pointValue;
-          allFields[`field${fieldNumber}`] = actualPenaltyPoints;
-        });
-
-        // Run Penalties: fields 26-42 (17 questions, skipping empty id 9)
-        let runPenaltyFieldIndex = 0;
-        runPenaltiesQuestions.forEach((penalty) => {
-          // Skip the empty field9 (id 9) in run penalties
-          if (penalty.id === 9) return;
-          
-          const fieldNumber = 26 + runPenaltyFieldIndex;
-          const penaltyValue = Number(penaltyState[`run_${penalty.id}`]) || 0;
-          // Convert penalty state to actual penalty points
-          const pointValue = Number(penalty.pointValue) || 0;
-          const actualPenaltyPoints = penaltyValue * pointValue;
-          allFields[`field${fieldNumber}`] = actualPenaltyPoints;
-          runPenaltyFieldIndex++;
-        });
-
-        await submitScoreSheet({
-          id: scoreSheet.id,
-          isSubmitted: true,
-          sheetType: sheetType,
-          ...allFields,
-        });
-        
+      markSent();
+      
      
-      }
       setOpenAreYouSure(false);
       
       // Small delay to ensure toast is visible before navigation
@@ -439,14 +449,25 @@ export default function ChampionshipScoreSheetTable({
         navigate(-1); // back to previous page
       }, 100);
     } catch (error) {
+      // submitScoreSheet already shows the error toast
       console.error('Error submitting championship scoresheet:', error);
-      toast.error("Failed to submit championship scoresheet. Please try again.");
       setOpenAreYouSure(false);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
+  if (loadStatus === "error") {
+    return (
+      <BulkScoreLoadError
+        message="This scoresheet could not be loaded, so nothing can be entered or saved yet. Check the connection and try again."
+        onRetry={reload}
+      />
+    );
+  }
+
   // Show a spinner while the sheet is loading
-  return isLoadingScoreSheet ? (
+  return loadStatus === "loading" ? (
     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
       <CircularProgress />
     </Box>
@@ -656,6 +677,8 @@ export default function ChampionshipScoreSheetTable({
           </Button>
         </Box>
 
+        {restored && <DraftRestoredNotice onDiscard={discardDraft} />}
+
         <Divider sx={{ mb: 2 }} />
 
         {/* Machine Design Section */}
@@ -731,7 +754,7 @@ export default function ChampionshipScoreSheetTable({
                           {question.questionText}
                         </TableCell>
                         <TableCell align="right" sx={{ width: { xs: 32, sm: 40 } }}>
-                          {formData[index + 1] === undefined || formData[index + 1] === 0 || formData[index + 1] === "" || formData[index + 1] === null ? (
+                          {formData[index + 1] === undefined || formData[index + 1] === "" || formData[index + 1] === null ? (
                             <CloseIcon sx={{ color: theme.palette.error.main, fontSize: { xs: "16px", sm: "20px" } }} />
                           ) : (
                             <CheckIcon sx={{ color: theme.palette.success.main, fontSize: { xs: "16px", sm: "20px" } }} />
@@ -811,49 +834,25 @@ export default function ChampionshipScoreSheetTable({
                                   maxWidth: { xs: "100%", sm: 150 },
                                   mt: { xs: 1, md: 0 }
                                 }}>
-                                  <TextField
+                                  <ScoreInput
+                                    id={`score-${index + 1}`}
                                     label="Score"
-                                    type="number"
-                                    value={formData[index + 1] || ""}
+                                    value={formData[index + 1]}
                                     disabled={scoreSheet?.isSubmitted}
-                                    onWheel={(e) => {
-                                      const inputElement = e.target as HTMLInputElement;
-                                      inputElement.blur();
-                                    }}
-                                    onChange={(e) => {
-          
-                                      let value: any = e.target.value;
-
-                                      if (value !== undefined) {
-                                        if (value === "") {
-                                          value = undefined; 
-                                        } else if (Number(value) < question.lowPoints) {
-                                          value = undefined; 
-                                        } else if (Number(value) > question.highPoints) {
-                                          value = undefined; 
-                                        } else {
-                                          value = Number(value); // Convert to number if valid
-                                        }
-                                      }
-
-                                      handleScoreChange(index + 1, value, question);
-                                    }}
-                                    onKeyDown={(e) => {
-                                      // block up/down arrows to prevent accidental changes
-                                      if (
-                                        e.key === "ArrowUp" ||
-                                        e.key === "ArrowDown"
-                                      ) {
-                                        e.preventDefault();
-                                      }
-                                    }}
-                                    inputProps={{ min: question.lowPoints, max: question.highPoints }}
-                                    helperText={
+                                    low={question.lowPoints}
+                                    high={question.highPoints}
+                                    onScoreChange={(value) =>
+                                      handleScoreChange(index + 1, value, question)
+                                    }
+                                    onErrorChange={(hasError) =>
+                                      setFieldError(index + 1, hasError)
+                                    }
+                                    hint={
                                       <span style={{ fontWeight: 'bold' }}>
                                         {question.lowPoints} - {question.highPoints}
                                       </span>
                                     }
-                                    sx={{ 
+                                    sx={{
                                       width: "100%",
                                       "& .MuiInputBase-input": {
                                         fontSize: { xs: "0.875rem", sm: "1rem" }
@@ -994,7 +993,7 @@ export default function ChampionshipScoreSheetTable({
                           {question.questionText}
                         </TableCell>
                         <TableCell align="right" sx={{ width: { xs: 32, sm: 40 } }}>
-                          {formData[index + 10] === undefined || formData[index + 10] === 0 || formData[index + 10] === "" || formData[index + 10] === null ? (
+                          {formData[index + 10] === undefined || formData[index + 10] === "" || formData[index + 10] === null ? (
                             <CloseIcon sx={{ color: theme.palette.error.main, fontSize: { xs: "16px", sm: "20px" } }} />
                           ) : (
                             <CheckIcon sx={{ color: theme.palette.success.main, fontSize: { xs: "16px", sm: "20px" } }} />
@@ -1074,49 +1073,25 @@ export default function ChampionshipScoreSheetTable({
                                   maxWidth: { xs: "100%", sm: 150 },
                                   mt: { xs: 1, md: 0 }
                                 }}>
-                                  <TextField
+                                  <ScoreInput
+                                    id={`score-${index + 10}`}
                                     label="Score"
-                                    type="number"
-                                    value={formData[index + 10] || ""}
+                                    value={formData[index + 10]}
                                     disabled={scoreSheet?.isSubmitted}
-                                    onWheel={(e) => {
-                                      const inputElement = e.target as HTMLInputElement;
-                                      inputElement.blur();
-                                    }}
-                                    onChange={(e) => {
-                          
-                                      let value: any = e.target.value;
-
-                                      if (value !== undefined) {
-                                        if (value === "") {
-                                          value = undefined; 
-                                        } else if (Number(value) < question.lowPoints) {
-                                          value = undefined; 
-                                        } else if (Number(value) > question.highPoints) {
-                                          value = undefined; 
-                                        } else {
-                                          value = Number(value); // Convert to number if valid
-                                        }
-                                      }
-
-                                      handleScoreChange(index + 10, value, question);
-                                    }}
-                                    onKeyDown={(e) => {
-                                      // block up/down arrows to prevent accidental changes
-                                      if (
-                                        e.key === "ArrowUp" ||
-                                        e.key === "ArrowDown"
-                                      ) {
-                                        e.preventDefault();
-                                      }
-                                    }}
-                                    inputProps={{ min: question.lowPoints, max: question.highPoints }}
-                                    helperText={
+                                    low={question.lowPoints}
+                                    high={question.highPoints}
+                                    onScoreChange={(value) =>
+                                      handleScoreChange(index + 10, value, question)
+                                    }
+                                    onErrorChange={(hasError) =>
+                                      setFieldError(index + 10, hasError)
+                                    }
+                                    hint={
                                       <span style={{ fontWeight: 'bold' }}>
                                         {question.lowPoints} - {question.highPoints}
                                       </span>
                                     }
-                                    sx={{ 
+                                    sx={{
                                       width: "100%",
                                       "& .MuiInputBase-input": {
                                         fontSize: { xs: "0.875rem", sm: "1rem" }
@@ -1320,7 +1295,7 @@ export default function ChampionshipScoreSheetTable({
                     isOpen={true}
                     toggleOpen={() => {}}
                     categoryTitle="General Penalties"
-                    fields={generalPenaltiesQuestions.map((penalty: any) => ({
+                    fields={activeGeneralPenalties.map((penalty: any) => ({
                       fieldId: penalty.id,
                       text: penalty.questionText,
                       points: penalty.pointText,
@@ -1331,7 +1306,7 @@ export default function ChampionshipScoreSheetTable({
                       yesOrNo: penalty.yesOrNo,
                     }))}
                     penaltyState={Object.fromEntries(
-                      generalPenaltiesQuestions.map((penalty: any) => [penalty.id, penaltyState[`general_${penalty.id}`] || 0])
+                      activeGeneralPenalties.map((penalty: any) => [penalty.id, penaltyState[`general_${penalty.id}`] || 0])
                     )}
                     onCheckboxChange={(field) => handleCheckboxChange(field, 'general')}
                     onIncrement={(field, upperBound) => handleIncrement(field, upperBound, 'general')}
@@ -1347,7 +1322,7 @@ export default function ChampionshipScoreSheetTable({
         <Button
           variant="contained"
           onClick={() => setOpenAreYouSure(true)}
-          disabled={scoreSheet?.isSubmitted || !allFieldsFilled()}
+          disabled={scoreSheet?.isSubmitted || !allFieldsFilled() || hasFieldErrors || isSubmitting}
           sx={{
             mt: 3,
             bgcolor: scoreSheet?.isSubmitted 
@@ -1368,7 +1343,11 @@ export default function ChampionshipScoreSheetTable({
             fontWeight: 600
           }}
         >
-          {scoreSheet?.isSubmitted ? "Scores Submitted" : "Submit Final Scores"}
+          {scoreSheet?.isSubmitted
+            ? "Scores Submitted"
+            : isSubmitting
+              ? "Submitting…"
+              : "Submit Final Scores"}
         </Button>
 
         {/* Confirmation modal */}

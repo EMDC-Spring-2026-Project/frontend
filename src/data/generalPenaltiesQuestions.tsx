@@ -3,7 +3,7 @@ export const generalPenaltiesQuestions = [
     id: 1,
     field: "field1",
     questionText: "Reflection longer than 1 page",
-    pointValue: 5,
+    pointValue: 5, // confirmed by Melissa, Nov 2026
     penaltyType: "Journal",
     isIncrement: false,
     yesOrNo: "Yes",
@@ -14,7 +14,8 @@ export const generalPenaltiesQuestions = [
   {
     id: 2,
     field: "field2",
-    questionText: "Presentation is 5 to up to 6 minutes",
+    // Melissa, Nov 2026: -5 for going over 5 minutes; judges stop it at 6.
+    questionText: "Presentation over 5 minutes (stopped at 6 minutes)",
     pointValue: 5,
     penaltyType: "Presentation",
     isIncrement: false,
@@ -26,6 +27,9 @@ export const generalPenaltiesQuestions = [
   {
     id: 3,
     field: "field3",
+    // No longer used (Melissa, Nov 2026: no -10 at 6 minutes). Kept so the
+    // fields after it keep their place and old scores still show to organizers.
+    retired: true,
     questionText: "Presentation is 6 minutes and cut off",
     pointValue: 10,
     penaltyType: "Presentation",
@@ -50,7 +54,8 @@ export const generalPenaltiesQuestions = [
   {
     id: 5,
     field: "field5",
-    questionText: "Not Enough Steps - Sr. 15-20 Steps / Jr. 10-15 Steps",
+    // 2026 Handbook p.3: too many OR too few steps is one 10-point penalty.
+    questionText: "Wrong Number of Steps (Too Many or Too Few) - Sr. 15-20 Steps / Jr. 10-15 Steps",
     pointValue: 10,
     penaltyType: "Machine Specification",
     isIncrement: false,
@@ -62,7 +67,8 @@ export const generalPenaltiesQuestions = [
   {
     id: 6,
     field: "field6",
-    questionText: "Each Step Not Labeled",
+    // 2026 Handbook p.3: 10 points in total, however many steps are unlabeled.
+    questionText: "Steps Not Labeled (10 points total, any number of steps)",
     pointValue: 10,
     penaltyType: "Machine Specification",
     isIncrement: false,
@@ -84,3 +90,8 @@ export const generalPenaltiesQuestions = [
     yesOrNo: undefined,
   },
 ];
+
+/** The penalties judges can still give. */
+export const activeGeneralPenalties = generalPenaltiesQuestions.filter(
+  (question) => !question.retired
+);
