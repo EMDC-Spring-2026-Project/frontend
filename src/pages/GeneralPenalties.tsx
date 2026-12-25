@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuthStore } from "../store/primary_stores/authStore";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTeamStore } from "../store/primary_stores/teamStore";
+import toast from "react-hot-toast";
 import theme from "../theme";
 import React from "react";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
@@ -208,7 +209,20 @@ export default function GeneralPenalties() {
   // Disqualification flow: mark team and submit penalties
   async function handleDisqualify() {
     if (parsedTeamId) {
-      await judgeDisqualifyTeam(parsedTeamId, true);
+      try {
+        const confirmed = await judgeDisqualifyTeam(parsedTeamId, true);
+        if (confirmed) {
+          toast.success("Team disqualified.");
+        } else {
+          toast("Disqualification recorded, but not final. A second assigned judge must confirm it.", {
+            icon: "⚠️",
+            duration: 8000,
+          });
+        }
+      } catch {
+        toast.error("Couldn't disqualify this team. Please try again.");
+        return;
+      }
       fetchTeamById(parsedTeamId);
       handleSubmitPenalties();
     }
