@@ -45,7 +45,8 @@ interface JudgeState {
 
   // Business logic actions
   checkAllScoreSheetsSubmitted: (judges: Judge[], clusterId?: number) => Promise<void>;
-  judgeDisqualifyTeam: (teamId: number, isDisqualified: boolean) => Promise<void>;
+  /** Resolves to false while a second judge still has to confirm the decision. */
+  judgeDisqualifyTeam: (teamId: number, isDisqualified: boolean) => Promise<boolean>;
 
   // Utility functions
   clearSubmissionStatus: () => void;
@@ -222,11 +223,12 @@ export const useJudgeStore = create<JudgeState>()(
       judgeDisqualifyTeam: async (teamId: number, isDisqualified: boolean) => {
         set({ isLoadingJudge: true });
         try {
-          await api.post(`/api/judge/disqualifyTeam/`, {
+          const response = await api.post(`/api/judge/disqualifyTeam/`, {
             teamid: teamId,
             judge_disqualified: isDisqualified,
           });
           set({ judgeError: null });
+          return response.data?.confirmed !== false;
         } catch (judgeError: any) {
           const errorMessage = "Error disqualifying team:" + judgeError;
           set({ judgeError: errorMessage });

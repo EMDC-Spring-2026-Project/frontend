@@ -196,11 +196,15 @@ const removalScopeText: Record<RemovalScope, string> = {
   system: "in this contest",
 };
 
-/** Explains what removing a judge does to team totals. `count` is null if it couldn't be checked. */
-function removalMessage(count: number | null, scope: RemovalScope): string {
+/**
+ * Explains what removing a judge does to team totals. `count` is null if it
+ * couldn't be checked. `staysInContest` is true when the judge is still in
+ * another cluster of this contest, because their scores then keep counting.
+ */
+function removalMessage(count: number | null, scope: RemovalScope, staysInContest: boolean): string {
   const where = removalScopeText[scope];
   if (count === null) {
-    return `Couldn't check this judge's submitted scores. Any scores they submitted ${where} will stop counting toward team totals.`;
+    return `Couldn't check this judge's submitted scores. Any scores they submitted ${where} may stop counting toward team totals.`;
   }
   if (count === 0) {
     return scope === "system"
@@ -208,6 +212,9 @@ function removalMessage(count: number | null, scope: RemovalScope): string {
       : `This judge has no submitted score sheets ${where}, so team totals won't change.`;
   }
   const sheets = count === 1 ? "1 score sheet" : `${count} score sheets`;
+  if (staysInContest) {
+    return `This judge has submitted ${sheets} ${where}. They are also in another cluster in this contest, so those scores will still count toward team totals. To stop counting them, use "Delete from contest" instead.`;
+  }
   const otherContests =
     scope === "system" ? " Scores they submitted in any other contest will be removed too." : "";
   return `This judge has submitted ${sheets} ${where}. If you continue, those scores will stop counting toward team totals, and rankings will change.${otherContests}`;
@@ -347,6 +354,16 @@ function JudgesTable(props: IJudgesTableProps) {
     return counts.reduce((total, n) => total + n, 0);
   };
 
+  // Is the judge also in another cluster of this contest?
+  const isInAnotherCluster = async (id: number): Promise<boolean> => {
+    const otherClusterIds = new Set(
+      clusters.filter((c) => c.id !== currentCluster?.id).map((c) => c.id)
+    );
+    if (otherClusterIds.size === 0) return false;
+    const judgeClusterList = await fetchAllClustersByJudgeId(id);
+    return judgeClusterList.some((c) => otherClusterIds.has(c.id));
+  };
+
   // Ask for confirmation, explaining how many submitted scores will stop counting.
   const openRemovalConfirm = (title: string, scope: RemovalScope, action: () => void) => {
     setConfirmTitle(title);
@@ -357,12 +374,16 @@ function JudgesTable(props: IJudgesTableProps) {
     setOpenAreYouSure(true);
 
     const request = ++scoreCheckRequest.current;
-    countSubmittedSheets(judgeId, scope)
-      .then((count) => {
-        if (request === scoreCheckRequest.current) setConfirmMessage(removalMessage(count, scope));
+    Promise.all([
+      countSubmittedSheets(judgeId, scope),
+      scope === "cluster" ? isInAnotherCluster(judgeId) : false,
+    ])
+      .then(([count, staysInContest]) => {
+        if (request === scoreCheckRequest.current)
+          setConfirmMessage(removalMessage(count, scope, staysInContest));
       })
       .catch(() => {
-        if (request === scoreCheckRequest.current) setConfirmMessage(removalMessage(null, scope));
+        if (request === scoreCheckRequest.current) setConfirmMessage(removalMessage(null, scope, false));
       })
       .finally(() => {
         if (request === scoreCheckRequest.current) setConfirmLoading(false);

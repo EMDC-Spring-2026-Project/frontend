@@ -15,6 +15,8 @@ import { persist, createJSONStorage } from "zustand/middleware";
 // ==============================
 import { api } from "../../lib/api";
 import { isAxiosError } from "axios";
+import { createScorePoster, scoreEditErrorMessage } from "../../lib/scoreEdit";
+import { CorrectionCancelledError } from "../scoreCorrectionStore";
 import toast from "react-hot-toast";
 
 // ==============================
@@ -107,8 +109,9 @@ async function writeGroup(
 
   set({ bulkWritePending: true, isLoadingScoreSheet: true });
   try {
+    const post = createScorePoster();
     const results = await Promise.allSettled(
-      pending.map(sheet => api.post(
+      pending.map(sheet => post(
         submit ? "/api/scoreSheet/edit/" : "/api/scoreSheet/edit/updateScores/",
         submit ? { ...sheet, isSubmitted: true } : sheet,
         { timeout: 20000 }
@@ -136,9 +139,11 @@ async function writeGroup(
     const failed = pending.length - confirmed.size;
     if (failed) {
       const action = submit ? "submit" : "save";
+      const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+      const cancelled = errors.some(error => error instanceof CorrectionCancelledError);
       const message = confirmed.size
-        ? `${confirmed.size} of ${pending.length} scoresheets were ${submit ? "submitted" : "saved"}, ${failed} failed. Please try again.`
-        : `Failed to ${action} scoresheets. Please try again.`;
+        ? `${confirmed.size} of ${pending.length} scoresheets were ${submit ? "submitted" : "saved"}, ${failed} ${cancelled ? "were not because the correction was cancelled." : "failed. Please try again."}`
+        : scoreEditErrorMessage(errors[0], `Failed to ${action} scoresheets. Please try again.`);
       set({ scoreSheetError: message });
       toast.error(message);
       throw new Error(message);
@@ -197,7 +202,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       // Optimized submission method - no loading state for instant response
       submitScoreSheet: async (data: Partial<ScoreSheet>) => {
         try {
-          const response = await api.post(`/api/scoreSheet/edit/`, data, { timeout: 20000 });
+          const response = await createScorePoster()(`/api/scoreSheet/edit/`, data, { timeout: 20000 });
           
           set({ scoreSheet: response.data.edit_score_sheets });
           set({ scoreSheetError: null });
@@ -217,7 +222,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
           toast.success(`${sheetTypeName} scoresheet submitted successfully!`);
         } catch (scoreSheetError: any) {
           set({ scoreSheetError: "Failed to submit score sheet" });
-          toast.error("Failed to submit scoresheet. Please try again.");
+          toast.error(scoreEditErrorMessage(scoreSheetError, "Failed to submit scoresheet. Please try again."));
           throw new Error("Failed to submit score sheet");
         }
       },
@@ -294,7 +299,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       editScoreSheet: async (data: Partial<ScoreSheet>) => {
         set({ isLoadingScoreSheet: true });
         try {
-          const response = await api.post(`/api/scoreSheet/edit/`, data);
+          const response = await createScorePoster()(`/api/scoreSheet/edit/`, data);
           set({ scoreSheet: response.data.edit_score_sheets });
           set({ scoreSheetError: null });
           
@@ -318,7 +323,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
           }
         } catch (scoreSheetError: any) {
           set({ scoreSheetError: "Failed to edit score sheet" });
-          toast.error("Failed to save scoresheet. Please try again.");
+          toast.error(scoreEditErrorMessage(scoreSheetError, "Failed to save scoresheet. Please try again."));
           throw new Error("Failed to edit score sheet");
         } finally {
           set({ isLoadingScoreSheet: false });
@@ -329,7 +334,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       updateScores: async (data: Partial<ScoreSheet>) => {
         // Removed: set({ isLoadingScoreSheet: true });
         try {
-          const response = await api.post(
+          const response = await createScorePoster()(
             `/api/scoreSheet/edit/updateScores/`,
             data
           );
@@ -340,7 +345,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
           toast.success("Scoresheet saved as draft!");
         } catch (scoreSheetError: any) {
           set({ scoreSheetError: "Failed to update score sheet" });
-          toast.error("Failed to save scoresheet. Please try again.");
+          toast.error(scoreEditErrorMessage(scoreSheetError, "Failed to save scoresheet. Please try again."));
           throw new Error("Failed to update score sheet");
         }
         // Removed: set({ isLoadingScoreSheet: false });
@@ -354,7 +359,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       ) => {
         set({ isLoadingScoreSheet: true });
         try {
-          const response = await api.post(
+          const response = await createScorePoster()(
             `/api/scoreSheet/edit/editField/`,
             { id, field, new_value: newValue }
           );
