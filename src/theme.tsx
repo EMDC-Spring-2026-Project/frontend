@@ -47,6 +47,17 @@ const theme = createTheme({
   components: {
 
 
+    // iPhones and iPads zoom the page in when a box with text under 16px is
+    // tapped, and don't zoom back out.
+    MuiInputBase: {
+      styleOverrides: {
+        input: {
+          "@media (max-width:599.95px), (pointer: coarse)": {
+            fontSize: "16px !important",
+          },
+        },
+      },
+    },
     MuiContainer: {
       styleOverrides: {
         root: {

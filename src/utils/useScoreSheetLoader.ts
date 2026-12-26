@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMapScoreSheetStore } from "../store/map_stores/mapScoreSheetStore";
 import { useScoreSheetStore } from "../store/primary_stores/scoreSheetStore";
+import { useTeamStore } from "../store/primary_stores/teamStore";
 
 export type ScoreSheetLoadStatus = "loading" | "ready" | "error";
 
@@ -19,7 +20,7 @@ export function useScoreSheetLoader(
   const [loadStatus, setLoadStatus] = useState<ScoreSheetLoadStatus>("loading");
   const latestRequest = useRef(0);
 
-  const reload = useCallback(() => {
+  const load = useCallback(() => {
     const request = ++latestRequest.current;
     clearScoreSheet();
 
@@ -44,8 +45,15 @@ export function useScoreSheetLoader(
   }, [judgeId, teamId, sheetType, fetchScoreSheetWithData, clearScoreSheet, setScoreSheet]);
 
   useEffect(() => {
-    reload();
-  }, [reload]);
+    load();
+  }, [load]);
+
+  /** For the "Try again" button: the team's name probably failed to load too. */
+  const reload = useCallback(() => {
+    const { team, fetchTeamById } = useTeamStore.getState();
+    if (teamId && team?.id !== teamId) fetchTeamById(teamId).catch(() => {});
+    load();
+  }, [load, teamId]);
 
   return { loadStatus, reload };
 }

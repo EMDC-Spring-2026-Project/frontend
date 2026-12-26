@@ -64,6 +64,9 @@ export const useTeamStore = create<TeamState>()(
       },
 
       fetchTeamById: async (teamId: number) => {
+        // Drop a different team right away, so its name isn't shown above this
+        // team's scoresheet while loading or if the request fails.
+        if (get().team?.id !== teamId) set({ team: null });
         set({ isLoadingTeam: true });
         try {
           const { data } = await api.get(`/api/team/get/${teamId}/`);

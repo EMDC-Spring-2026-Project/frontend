@@ -299,7 +299,7 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
       editScoreSheet: async (data: Partial<ScoreSheet>) => {
         set({ isLoadingScoreSheet: true });
         try {
-          const response = await createScorePoster()(`/api/scoreSheet/edit/`, data);
+          const response = await createScorePoster()(`/api/scoreSheet/edit/`, data, { timeout: 20000 });
           set({ scoreSheet: response.data.edit_score_sheets });
           set({ scoreSheetError: null });
           
@@ -336,7 +336,8 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
         try {
           const response = await createScorePoster()(
             `/api/scoreSheet/edit/updateScores/`,
-            data
+            data,
+            { timeout: 20000 }
           );
           set({ scoreSheet: response.data.updated_sheet });
           set({ scoreSheetError: null });
@@ -361,12 +362,18 @@ export const useScoreSheetStore = create<ScoreSheetState>()(
         try {
           const response = await createScorePoster()(
             `/api/scoreSheet/edit/editField/`,
-            { id, field, new_value: newValue }
+            { id, field, new_value: newValue },
+            { timeout: 20000 }
           );
           set({ scoreSheet: response.data.score_sheet });
           set({ scoreSheetError: null });
         } catch (scoreSheetError: any) {
           set({ scoreSheetError: "Failed to edit score sheet field" });
+          toast.error(scoreEditErrorMessage(
+            scoreSheetError,
+            "Couldn't change this scoresheet. Please try again.",
+            "Couldn't reach the server. Check your connection, then try again."
+          ));
           throw new Error("Failed to edit score sheet field");
         } finally {
           set({ isLoadingScoreSheet: false });

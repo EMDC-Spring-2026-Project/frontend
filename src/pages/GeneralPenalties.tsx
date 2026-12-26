@@ -25,7 +25,8 @@ import React from "react";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import useMapScoreSheetStore from "../store/map_stores/mapScoreSheetStore";
+import { useScoreSheetLoader } from "../utils/useScoreSheetLoader";
+import BulkScoreLoadError from "../components/Tables/BulkScoreLoadError";
 import { useScoreSheetStore } from "../store/primary_stores/scoreSheetStore";
 import AreYouSureModal from "../components/Modals/AreYouSureModal";
 import { activeGeneralPenalties, generalPenaltiesQuestions } from "../data/generalPenaltiesQuestions";
@@ -42,10 +43,8 @@ export default function GeneralPenalties() {
   const { role } = useAuthStore();
   const { judgeId, teamId } = useParams();
   const { team, fetchTeamById } = useTeamStore();
-  const { scoreSheetId, fetchScoreSheetId } = useMapScoreSheetStore();
   const {
     scoreSheet,
-    fetchScoreSheetById,
     isLoadingScoreSheet,
     updateScores,
     editScoreSheet,
@@ -75,41 +74,22 @@ export default function GeneralPenalties() {
   // If a judge opens a link for a different judge, redirect them to their own sheet
   useEffect(() => {
     if (role?.user_type === 3 && parsedJudgeId !== role.user.id) {
-      navigate(`/penalties/${role.user.id}/${parsedTeamId}/`);
+      navigate(`/general-penalties/${role.user.id}/${parsedTeamId}/`);
     }
   }, [parsedJudgeId]);
 
   // Fetch team info for subtitle
   useEffect(() => {
     if (parsedTeamId) {
-      fetchTeamById(parsedTeamId);
+      fetchTeamById(parsedTeamId).catch(() => {}); // the name is only a label
     }
   }, [parsedTeamId, fetchTeamById]);
 
-  // Which judge+team's sheet has finished loading. The store keeps the last
-  // sheet in session storage, so it may briefly hold another team's sheet.
+  // Loads this judge+team's sheet (sheetType 5 = general penalties) and clears
+  // the previous one first, so a failed load can never leave another team's
+  // sheet on the page to be saved over.
+  const { loadStatus, reload } = useScoreSheetLoader(parsedJudgeId, parsedTeamId, 5);
   const sheetKey = parsedJudgeId && parsedTeamId ? `${parsedJudgeId}:${parsedTeamId}:5` : null;
-  const [loadedSheetKey, setLoadedSheetKey] = useState<string | null>(null);
-
-  // Resolve scoreSheetId mapping for this judge+team (sheetType 5 = general penalties)
-  useEffect(() => {
-    if (parsedJudgeId && parsedTeamId) {
-      const key = `${parsedJudgeId}:${parsedTeamId}:5`;
-      fetchScoreSheetId(parsedJudgeId, parsedTeamId, 5)
-        .then(() => {
-          const id = useMapScoreSheetStore.getState().scoreSheetId;
-          return id ? fetchScoreSheetById(id).then(() => setLoadedSheetKey(key)) : undefined;
-        })
-        .catch((error) => console.error("Error loading general penalties sheet:", error));
-    }
-  }, [parsedTeamId, parsedJudgeId, fetchScoreSheetId, fetchScoreSheetById]);
-
-  // Load the score sheet after we know the id
-  useEffect(() => {
-    if (scoreSheetId) {
-      fetchScoreSheetById(scoreSheetId);
-    }
-  }, [scoreSheetId, fetchScoreSheetById]);
 
   const penaltySync = useRef<ServerSnapshot<typeof penaltyState>>(null);
   // Populate local penalty state from the scoreSheet.
@@ -135,7 +115,7 @@ export default function GeneralPenalties() {
   // Keep ticked-but-unsaved penalties across a refresh (#11)
   const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: sheetKey,
-    ready: !!sheetKey && loadedSheetKey === sheetKey && !!scoreSheet,
+    ready: loadStatus === "ready" && !!scoreSheet,
     values: penaltyState,
     setValues: setPenaltyState,
   });
@@ -223,7 +203,7 @@ export default function GeneralPenalties() {
         toast.error("Couldn't disqualify this team. Please try again.");
         return;
       }
-      fetchTeamById(parsedTeamId);
+      fetchTeamById(parsedTeamId).catch(() => {}); // the name is only a label
       handleSubmitPenalties();
     }
   }
@@ -233,8 +213,17 @@ export default function GeneralPenalties() {
   const presentationPenalties = activeGeneralPenalties.filter((p) => p.penaltyType === "Presentation");
   const machineSpecificationPenalties = generalPenaltiesQuestions.filter((p) => p.penaltyType === "Machine Specification");
 
+  if (loadStatus === "error") {
+    return (
+      <BulkScoreLoadError
+        message="This scoresheet could not be loaded, so nothing can be entered or saved yet. Check the connection and try again."
+        onRetry={reload}
+      />
+    );
+  }
+
   // Loading state: keep original behavior
-  return isLoadingScoreSheet ? (
+  return isLoadingScoreSheet || loadStatus === "loading" ? (
     <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh" }}>
       <CircularProgress />
     </Box>
@@ -347,7 +336,7 @@ export default function GeneralPenalties() {
                 "&:hover": { bgcolor: theme.palette.success.dark },
                 color: "#fff",
                 minWidth: { xs: "100%", sm: 160 },
-                height: { xs: 40, sm: 44 },
+                height: 44,
                 textTransform: "none",
                 borderRadius: 2,
                 fontSize: { xs: "0.75rem", sm: "0.9375rem" },
@@ -387,8 +376,7 @@ export default function GeneralPenalties() {
             >
               <Table
                 sx={{
-                  minWidth: { xs: "600px", sm: "auto" },
-                  "& td, & th": { 
+                                    "& td, & th": { 
                     borderColor: theme.palette.grey[200],
                     fontSize: { xs: "0.75rem", sm: "0.9375rem" },
                     py: { xs: 0.75, sm: 1.25 },
@@ -600,7 +588,7 @@ export default function GeneralPenalties() {
                 "&:hover": { bgcolor: theme.palette.success.dark },
                 color: "#fff",
                 minWidth: { xs: "100%", sm: 200 },
-                height: { xs: 40, sm: 44 },
+                height: 44,
                 textTransform: "none",
                 borderRadius: 2,
                 fontSize: { xs: "0.9rem", sm: "1rem" },
@@ -622,7 +610,7 @@ export default function GeneralPenalties() {
             <AreYouSureModal
               open={openConfirmDisqualification}
               handleClose={() => setOpenConfirmDisqualification(false)}
-              title={`Are you sure you want to disqualify ${team?.team_name}?`}
+              title={`Are you sure you want to disqualify ${team?.team_name ?? "this team"}?`}
               handleSubmit={() => handleDisqualify()}
             />
           </Box>

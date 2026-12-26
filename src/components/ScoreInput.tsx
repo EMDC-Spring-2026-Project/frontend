@@ -30,6 +30,7 @@ export default function ScoreInput({
   onErrorChange,
   hint,
   slotProps,
+  sx,
   ...textFieldProps
 }: ScoreInputProps) {
   const [text, setText] = useState(() => toText(value));
@@ -55,6 +56,11 @@ export default function ScoreInput({
   return (
     <TextField
       {...textFieldProps}
+      // Big enough to tap on a phone or tablet.
+      sx={[
+        { "@media (max-width:599.95px), (pointer: coarse)": { "& .MuiInputBase-root": { minHeight: 44 } } },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
       type="text"
       value={text}
       error={error !== null}

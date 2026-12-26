@@ -107,7 +107,7 @@ export const useJudgeStore = create<JudgeState>()(
 
         set({ isLoadingJudge: true });
         try {
-          const { data } = await api.get(`/api/judge/get/${judgeId}/`);
+          const { data } = await api.get(`/api/judge/get/${judgeId}/`, { timeout: 30000 });
           set((state) => ({
             judge: data.Judge,
             judgeError: null,

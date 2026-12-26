@@ -17,7 +17,8 @@ import { useAuthStore } from "../store/primary_stores/authStore";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTeamStore } from "../store/primary_stores/teamStore";
 import theme from "../theme";
-import useMapScoreSheetStore from "../store/map_stores/mapScoreSheetStore";
+import { useScoreSheetLoader } from "../utils/useScoreSheetLoader";
+import BulkScoreLoadError from "../components/Tables/BulkScoreLoadError";
 import { useScoreSheetStore } from "../store/primary_stores/scoreSheetStore";
 import AreYouSureModal from "../components/Modals/AreYouSureModal";
 import { runPenaltiesQuestions } from "../data/runPenaltiesQuestions";
@@ -26,7 +27,6 @@ import { useScoreDraft } from "../utils/useScoreDraft";
 import DraftRestoredNotice from "../components/DraftRestoredNotice";
 import { ScoreSheet } from "../types";
 import PenaltyCategory from "../components/PenaltyCategory";
-import toast from "react-hot-toast";
 import { syncFromServer, type ServerSnapshot } from "../utils/syncFromServer";
 
 export default function Penalties() {
@@ -34,13 +34,11 @@ export default function Penalties() {
   const { role } = useAuthStore();
   const { judgeId, teamId } = useParams();
   const { team, fetchTeamById } = useTeamStore();
-  const { fetchScoreSheetWithData } = useMapScoreSheetStore();
   const {
     scoreSheet,
     isLoadingScoreSheet,
     updateScores,
     submitScoreSheet,
-    setScoreSheet,
   } = useScoreSheetStore();
   const navigate = useNavigate();
 
@@ -65,35 +63,22 @@ export default function Penalties() {
   // If a judge opens a link for a different judge, redirect them to their own sheet
   useEffect(() => {
     if (role?.user_type === 3 && parsedJudgeId !== role.user.id) {
-      navigate(`/penalties/${role.user.id}/${parsedTeamId}/`);
+      navigate(`/run-penalties/${role.user.id}/${parsedTeamId}/`);
     }
   }, [parsedJudgeId]);
 
   // Fetch team info for subtitle
   useEffect(() => {
     if (parsedTeamId) {
-      fetchTeamById(parsedTeamId);
+      fetchTeamById(parsedTeamId).catch(() => {}); // the name is only a label
     }
   }, [parsedTeamId, fetchTeamById]);
 
-  // Which judge+team's sheet has finished loading. The store keeps the last
-  // sheet in session storage, so it may briefly hold another team's sheet.
+  // Loads this judge+team's sheet (sheetType 4 = run penalties) and clears the
+  // previous one first, so a failed load can never leave another team's sheet
+  // on the page to be saved over.
+  const { loadStatus, reload } = useScoreSheetLoader(parsedJudgeId, parsedTeamId, 4);
   const sheetKey = parsedJudgeId && parsedTeamId ? `${parsedJudgeId}:${parsedTeamId}:4` : null;
-  const [loadedSheetKey, setLoadedSheetKey] = useState<string | null>(null);
-
-  // Load scoresheet data in one optimized call (sheetType 4 = run penalties)
-  useEffect(() => {
-    if (parsedJudgeId && parsedTeamId) {
-      fetchScoreSheetWithData(parsedJudgeId, parsedTeamId, 4)
-        .then((scoresheetData) => {
-          setScoreSheet(scoresheetData);
-          setLoadedSheetKey(`${parsedJudgeId}:${parsedTeamId}:4`);
-        })
-        .catch((error) => {
-          console.error('Error fetching run penalties scoresheet:', error);
-        });
-    }
-  }, [parsedTeamId, parsedJudgeId, fetchScoreSheetWithData, setScoreSheet]);
 
   const penaltySync = useRef<ServerSnapshot<typeof penaltyState>>(null);
   // Populate local state from scoreSheet.
@@ -132,7 +117,7 @@ export default function Penalties() {
   // Keep ticked-but-unsaved penalties across a refresh (#11)
   const { restored, startSave, discardDraft } = useScoreDraft({
     draftKey: sheetKey,
-    ready: !!sheetKey && loadedSheetKey === sheetKey && !!scoreSheet,
+    ready: loadStatus === "ready" && !!scoreSheet,
     values: penaltyState,
     setValues: setPenaltyState,
   });
@@ -197,7 +182,7 @@ export default function Penalties() {
       }, 100);
     } catch (error) {
       console.error(error);
-      toast.error("Failed to submit penalties. Please try again.");
+      // submitScoreSheet already shows the error toast; the draft is kept.
       setOpenAreYouSure(false);
     }
   };
@@ -232,8 +217,17 @@ export default function Penalties() {
     (penalty) => penalty.penaltyType === "Machine Operation Run 2"
   );
 
+  if (loadStatus === "error") {
+    return (
+      <BulkScoreLoadError
+        message="This scoresheet could not be loaded, so nothing can be entered or saved yet. Check the connection and try again."
+        onRetry={reload}
+      />
+    );
+  }
+
   // Loading state
-  return isLoadingScoreSheet ? (
+  return isLoadingScoreSheet || loadStatus === "loading" ? (
     <CircularProgress />
   ) : (
     // Page background & spacing to match Admin/Public look
@@ -326,8 +320,8 @@ export default function Penalties() {
                 bgcolor: theme.palette.success.main,
                 "&:hover": { bgcolor: theme.palette.success.dark },
                 color: "#fff",
-                minWidth: 160,
-                height: 42,
+                minWidth: { xs: "100%", sm: 160 },
+                height: 44,
                 textTransform: "none",
                 borderRadius: 2,
                 fontSize: { xs: "0.75rem", sm: "0.9375rem" },
@@ -415,7 +409,7 @@ export default function Penalties() {
                 bgcolor: theme.palette.success.main,
                 "&:hover": { bgcolor: theme.palette.success.dark },
                 color: "#fff",
-                minWidth: 200,
+                minWidth: { xs: "100%", sm: 200 },
                 height: 45,
                 textTransform: "none",
                 borderRadius: 2,

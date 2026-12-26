@@ -191,7 +191,8 @@ export const useMapClusterJudgeStore = create<MapClusterJudgeState>()(
         set({ isLoadingMapClusterJudge: true });
         try {
           const response = await api.get(
-            `/api/mapping/clusterToJudge/getAllClustersByJudge/${judgeId}/`
+            `/api/mapping/clusterToJudge/getAllClustersByJudge/${judgeId}/`,
+            { timeout: 30000 }
           );
           const clusters = response.data?.Clusters || [];
           set({ mapClusterJudgeError: null });

@@ -1,5 +1,6 @@
 import { isAxiosError, type AxiosRequestConfig } from "axios";
 import { api } from "./api";
+import { isConnectionError } from "./connection";
 import {
   CorrectionCancelledError,
   useScoreCorrectionStore,
@@ -40,8 +41,15 @@ export function createScorePoster() {
   };
 }
 
+export const SCORES_KEPT_MESSAGE =
+  "Couldn't reach the server. Your scores are kept on this device. Check your connection, then try again.";
+
 /** The message to show when a score change fails. */
-export function scoreEditErrorMessage(error: unknown, fallback: string): string {
+export function scoreEditErrorMessage(
+  error: unknown,
+  fallback: string,
+  connectionMessage = SCORES_KEPT_MESSAGE
+): string {
   if (error instanceof CorrectionCancelledError) {
     return "Correction cancelled. Your changes were not saved.";
   }
@@ -50,5 +58,6 @@ export function scoreEditErrorMessage(error: unknown, fallback: string): string 
     const detail = error.response.data?.detail;
     if (typeof detail === "string") return detail;
   }
+  if (isConnectionError(error)) return connectionMessage;
   return fallback;
 }

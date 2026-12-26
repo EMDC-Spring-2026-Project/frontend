@@ -62,7 +62,8 @@ const useMapClusterTeamStore = create<MapClusterTeamState>()(
         set({ isLoadingMapClusterToTeam: true, mapClusterToTeamError: null });
         try {
           const response = await api.get(
-            `/api/mapping/clusterToTeam/getAllTeamsByCluster/${clusterId}/`
+            `/api/mapping/clusterToTeam/getAllTeamsByCluster/${clusterId}/`,
+            { timeout: 30000 }
           );
           const teams = response.data?.Teams || [];
           set((s) => ({

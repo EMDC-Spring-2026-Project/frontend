@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import Navbar from "./components/Navbar";
 import Preloader from "./components/Preloader";
 import ScoreCorrectionModal from "./components/Modals/ScoreCorrectionModal";
+import OfflineNotice from "./components/OfflineNotice";
 import { ThemeProvider } from "@mui/material/styles";
 import theme from "./theme";
 import { Toaster } from "react-hot-toast";
@@ -87,6 +88,7 @@ function App() {
           currentLink !== "/login/" &&
           currentLink !== "/signup/" && <Navbar />}
 
+        <OfflineNotice />
         <ScoreCorrectionModal />
 
         <Suspense fallback={<Preloader show={true} />}>
