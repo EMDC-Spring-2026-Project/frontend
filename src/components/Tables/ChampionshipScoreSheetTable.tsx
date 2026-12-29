@@ -170,10 +170,9 @@ export default function ChampionshipScoreSheetTable({
     if (scoreSheet) {
       const initialPenaltyState: { [key: string]: number } = {};
       
-      // Initialize general penalties (fields 19-25)
-      generalPenaltiesQuestions.forEach((penalty, index) => {
-        const fieldNumber = 19 + index;
-        const fieldValue = Number(getattr(scoreSheet, `field${fieldNumber}`, 0)) || 0;
+      // Initialize general penalties (fields 19-25 and 43)
+      generalPenaltiesQuestions.forEach((penalty) => {
+        const fieldValue = Number(getattr(scoreSheet, penalty.championshipField, 0)) || 0;
         initialPenaltyState[`general_${penalty.id}`] = penaltyCountFromPoints(fieldValue, penalty);
       });
       
@@ -311,13 +310,12 @@ export default function ChampionshipScoreSheetTable({
     const allFields = enteredFields();
 
     // Add penalty fields (mapped to fields 19+)
-    // General Penalties: fields 19-25 (7 questions)
-    generalPenaltiesQuestions.forEach((penalty, index) => {
-      const fieldNumber = 19 + index;
+    // General Penalties: fields 19-25 and 43
+    generalPenaltiesQuestions.forEach((penalty) => {
       const penaltyValue = Number(penaltyState[`general_${penalty.id}`]) || 0;
       const pointValue = Number(penalty.pointValue) || 0;
       const fieldValue = penaltyValue * pointValue;
-      allFields[`field${fieldNumber}`] = fieldValue;
+      allFields[penalty.championshipField] = fieldValue;
     });
 
     // Run Penalties: fields 26-42 (17 questions, skipping empty id 9)
@@ -391,16 +389,15 @@ export default function ChampionshipScoreSheetTable({
       const allFields = enteredFields();
 
       // Add penalty fields (mapped to fields 19+)
-      // General Penalties: fields 19-25 (7 questions)
-      generalPenaltiesQuestions.forEach((penalty, index) => {
-        const fieldNumber = 19 + index;
+      // General Penalties: fields 19-25 and 43
+      generalPenaltiesQuestions.forEach((penalty) => {
         const penaltyValue = Number(penaltyState[`general_${penalty.id}`]) || 0;
         // Convert penalty state to actual penalty points
         // For checkboxes: 1 = apply penalty, 0 = no penalty
         // For increments: count = number of times penalty applies
         const pointValue = Number(penalty.pointValue) || 0;
         const actualPenaltyPoints = penaltyValue * pointValue;
-        allFields[`field${fieldNumber}`] = actualPenaltyPoints;
+        allFields[penalty.championshipField] = actualPenaltyPoints;
       });
 
       // Run Penalties: fields 26-42 (17 questions, skipping empty id 9)

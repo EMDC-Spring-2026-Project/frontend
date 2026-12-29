@@ -12,7 +12,7 @@ import theme from "../../theme";
 
 /**
  * Championship Score Breakdown — General Penalties table
- * - Reads penalty breakdown from championship scoresheets (fields 19-25)
+ * - Reads penalty breakdown from championship scoresheets (fields 19-25 and 43)
  * - Renders a read-only table of penalties, types, point values, and deducted points
  */
 export default function ChampionshipScoreBreakdownTableGeneralPenalties() {
@@ -24,7 +24,7 @@ export default function ChampionshipScoreBreakdownTableGeneralPenalties() {
     field: string;
     pointValue: number;
     penaltyType: string;
-  }> = ({ id, text, pointValue, penaltyType }) => {
+  }> = ({ id, text, field, pointValue, penaltyType }) => {
     return (
       <TableRow
         sx={{
@@ -89,11 +89,8 @@ export default function ChampionshipScoreBreakdownTableGeneralPenalties() {
           }}>
             {(() => {
               if (!scoreSheetBreakdown || !scoreSheetBreakdown[ScoreSheetType.Championship]) return "0";
-              // Championship general penalties are stored in fields 19-25; map by item id (1..7)
-              const fieldNumber = 18 + Number(id || 0);
-              // Access by string key (backend uses string keys like "field19")
-              const key = `field${fieldNumber}`;
-              const values = (scoreSheetBreakdown[ScoreSheetType.Championship] as any)[key] as any[] | undefined;
+              // The backend uses string keys like "field19"
+              const values = (scoreSheetBreakdown[ScoreSheetType.Championship] as any)[field] as any[] | undefined;
               if (!values || values.length === 0) return "0";
               // Determine calculation mode: yes/no vs increment
               const question = generalPenaltiesQuestions.find(p => p.id === id);
@@ -206,7 +203,7 @@ export default function ChampionshipScoreBreakdownTableGeneralPenalties() {
               key={penalty.field}
               id={penalty.id}
               text={penalty.questionText}
-              field={penalty.field}
+              field={penalty.championshipField}
               pointValue={penalty.pointValue}
               penaltyType={penalty.penaltyType}
             />

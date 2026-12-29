@@ -55,6 +55,17 @@ export function startFakeServer() {
           ? reply(config, 200, { ScoreSheet: { ...sheet } })
           : reply(config, 404, { detail: "Not found." });
       }
+      const type = Number(url.match(/multiTeam(Run|General)Penalties/)?.[1] === "Run" ? 4 : 5);
+      if (url.includes("/multiTeam")) {
+        const teams = Object.entries(server.teams)
+          .filter(([id]) => server.sheets[`${id}:${type}`])
+          .map(([id, team_name]) => ({
+            team_id: Number(id),
+            team_name,
+            scoresheet: { ...server.sheets[`${id}:${type}`] },
+          }));
+        return reply(config, 200, { teams });
+      }
       const teamUrl = url.match(/\/api\/team\/get\/(\d+)\//);
       if (teamUrl) {
         const id = Number(teamUrl[1]);
@@ -74,6 +85,9 @@ export function startFakeServer() {
       Object.assign(sheet, changes);
       return reply(config, 200, { edit_score_sheets: { ...sheet }, updated_sheet: { ...sheet } });
     }
+
+    // Refreshing the dashboard's submitted marks after a group save.
+    if (url.includes("/getSheetsByJudge/")) return reply(config, 200, { mappings: [] });
 
     throw new Error(`The fake server has no answer for ${config.method} ${url}`);
   };

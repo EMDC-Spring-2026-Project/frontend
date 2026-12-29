@@ -66,9 +66,9 @@ export default function GeneralPenalties() {
   const [openAreYouSure, setOpenAreYouSure] = useState(false);
   const [openConfirmDisqualification, setOpenConfirmDisqualification] = useState(false);
 
-  // Penalty form state: count/yes-no per question (1..7)
+  // Penalty form state: count/yes-no per question
   const [penaltyState, setPenaltyState] = useState<{ [key: number]: number }>(
-    Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i + 1, 0]))
+    Object.fromEntries(generalPenaltiesQuestions.map((question) => [question.id, 0]))
   );
 
   // If a judge opens a link for a different judge, redirect them to their own sheet
@@ -176,13 +176,13 @@ export default function GeneralPenalties() {
   function handleIncrement(field: number, upperBound: number) {
     setPenaltyState((prevState: any) => ({
       ...prevState,
-      [field]: Math.min(prevState[field] + 1, upperBound),
+      [field]: Math.min((prevState[field] || 0) + 1, upperBound),
     }));
   }
   function handleDecrement(field: number, lowerBound: number) {
     setPenaltyState((prevState: any) => ({
       ...prevState,
-      [field]: Math.max(prevState[field] - 1, lowerBound),
+      [field]: Math.max((prevState[field] || 0) - 1, lowerBound),
     }));
   }
 

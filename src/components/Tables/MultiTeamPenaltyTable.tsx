@@ -737,6 +737,7 @@ export default function MultiTeamPenaltyTable({
                                     >
                                       <IconButton
                                         size="small"
+                                        aria-label={`Remove one for ${team.name}: ${penalty.questionText}`}
                                         onClick={() =>
                                           handleDecrement(
                                             team.id,
@@ -765,6 +766,7 @@ export default function MultiTeamPenaltyTable({
                                       </Typography>
                                       <IconButton
                                         size="small"
+                                        aria-label={`Add one for ${team.name}: ${penalty.questionText}`}
                                         onClick={() =>
                                           handleIncrement(
                                             team.id,
@@ -1041,6 +1043,7 @@ export default function MultiTeamPenaltyTable({
                                             >
                                               <IconButton
                                                 size="small"
+                                                aria-label={`Remove one for ${team.name}: ${penalty.questionText}`}
                                                 onClick={() =>
                                                   handleDecrement(
                                                     team.id,
@@ -1080,6 +1083,7 @@ export default function MultiTeamPenaltyTable({
 
                                               <IconButton
                                                 size="small"
+                                                aria-label={`Add one for ${team.name}: ${penalty.questionText}`}
                                                 onClick={() =>
                                                   handleIncrement(
                                                     team.id,

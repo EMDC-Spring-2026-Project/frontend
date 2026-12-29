@@ -388,6 +388,7 @@ export enum GeneralPenaltiesScoreSheetFields {
   field5 = 5,
   field6 = 6,
   field7 = 7,
+  field8 = 8,
 }
 
 export enum RedesignScoreSheetFields {
@@ -449,6 +450,8 @@ export enum ChampionshipScoreSheetFields {
   field40 = 40,
   field41 = 41,
   field42 = 42,
+  // Extra electronic steps (a general penalty)
+  field43 = 43,
 }
 
 export type ScoreSheetDetails = {
@@ -524,6 +527,7 @@ export interface GeneralPenaltiesScoreSheetDetails {
   [GeneralPenaltiesScoreSheetFields.field5]: any[];
   [GeneralPenaltiesScoreSheetFields.field6]: any[];
   [GeneralPenaltiesScoreSheetFields.field7]: any[];
+  [GeneralPenaltiesScoreSheetFields.field8]: any[];
 }
 
 export interface RedesignScoreSheetDetails {
@@ -585,4 +589,5 @@ export interface ChampionshipScoreSheetDetails {
   [ChampionshipScoreSheetFields.field40]: number[];
   [ChampionshipScoreSheetFields.field41]: number[];
   [ChampionshipScoreSheetFields.field42]: number[];
+  [ChampionshipScoreSheetFields.field43]: number[];
 }
