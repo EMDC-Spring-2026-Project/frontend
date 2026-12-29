@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 
 import { api } from "../../lib/api";
+import { isConnectionError } from "../../lib/connection";
 import { Role } from "../../types";
 
 interface AuthState {
@@ -87,7 +88,9 @@ export const useAuthStore = create<AuthState>()(
           set({
             isLoadingAuth: false,
             showPreloader: false,   
-            authError: "Login Unsuccessful",
+            authError: isConnectionError(authError)
+              ? "Couldn't reach the server. Check your connection, then try again."
+              : "Login Unsuccessful",
           });
           throw authError;
         }

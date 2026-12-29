@@ -173,14 +173,14 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
         py: 4,
       }}
     >
-      <Container maxWidth="lg">
+      <Container maxWidth="lg" sx={{ px: { xs: 0, sm: 2 } }}>
         {/* Main Card / Table Wrapper */}
         <Box
           sx={{
             backgroundColor: colors.cardBg,
             borderRadius: "18px",
             boxShadow: `0 14px 30px ${colors.shadow}`,
-            p: 3,
+            p: { xs: 1.5, sm: 3 },
             border: `1px solid ${colors.border}`,
           }}
         >
@@ -290,14 +290,17 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
             <Table
               stickyHeader
               sx={{
-                minWidth: 700,
+                minWidth: { xs: 0, md: 700 },
+                // On a phone or tablet the school and awards move under the team name, so
+                // the total score is visible without scrolling sideways.
+                "& .wide-only": { display: { xs: "none", md: "table-cell" } },
                 "& thead th": {
                   position: "sticky",
                   top: 0,
                   zIndex: 1,
                   backgroundColor: colors.soft,
                   borderBottom: `1px solid ${colors.border}`,
-                  padding: "12px 16px",
+                  padding: { xs: "10px 6px", sm: "12px 16px" },
                 },
               }}
             >
@@ -320,7 +323,7 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
                       textTransform: "uppercase",
                       letterSpacing: "0.08em",
                       color: colors.textPrimary,
-                      width: 100,
+                      width: { xs: 56, sm: 100 },
                     }}
                   >
                     Rank
@@ -338,6 +341,7 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
                     Team
                   </TableCell>
                   <TableCell
+                    className="wide-only"
                     sx={{
                       fontFamily: poppinsFont,
                       fontSize: "0.85rem",
@@ -363,6 +367,7 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
                     Total Score
                   </TableCell>
                   <TableCell
+                    className="wide-only"
                     sx={{
                       fontFamily: poppinsFont,
                       fontSize: "0.85rem",
@@ -470,7 +475,7 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
                         align="center"
                         sx={{
                           position: "relative",
-                          width: 100,
+                          width: { xs: 56, sm: 100 },
                           pl: isTop6 ? 2 : 1, 
                         }}
                       >
@@ -518,10 +523,20 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
                         >
                           {row.team_name}
                         </Typography>
+                        <Typography
+                          sx={{
+                            display: { xs: "block", md: "none" },
+                            fontFamily: poppinsFont,
+                            fontSize: "0.8rem",
+                            color: colors.textMuted,
+                          }}
+                        >
+                          {[row.school_name, ...awardsArray.filter((award) => award !== "N/A")].filter(Boolean).join(" · ")}
+                        </Typography>
                       </TableCell>
 
                       {/* School */}
-                      <TableCell>
+                      <TableCell className="wide-only">
                         <Typography
                           sx={{
                             fontFamily: poppinsFont,
@@ -550,7 +565,7 @@ const ContestResultsTable: React.FC<ContestResultsTableProps> = ({
                       </TableCell>
 
                       {/* Awards */}
-                      <TableCell>
+                      <TableCell className="wide-only">
                         {awardsArray.length > 0 ? (
                           <Box
                             sx={{

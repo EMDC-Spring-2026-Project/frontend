@@ -210,7 +210,8 @@ export default function Contests() {
           backgroundColor: "transparent",
           boxShadow: "none",
           border: "none",
-          p: 3,
+          px: { xs: 2, sm: 3 },
+          py: 3,
         }}
       >
         {loadFailed && (

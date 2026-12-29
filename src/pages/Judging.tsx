@@ -16,7 +16,9 @@ import {
   Grid,
   Stack,
   Divider,
-  Button
+  Button,
+  Alert,
+  CircularProgress
 } from "@mui/material";
 import { useParams, useNavigate } from "react-router-dom";
 import { useJudgeStore } from "../store/primary_stores/judgeStore";
@@ -119,9 +121,6 @@ export default React.memo(function Judging() {
 
   const { fetchAllClustersByJudgeId } = useMapClusterJudgeStore();
 
-  const mapClusterToTeamError = useClusterTeamStore(
-    (state) => state.mapClusterToTeamError
-  );
   const fetchTeamsByClusterId = useClusterTeamStore(
     (state) => state.fetchTeamsByClusterId
   );
@@ -145,6 +144,12 @@ export default React.memo(function Judging() {
   >(null);
 
   const [hasLoaded, setHasLoaded] = useState(false);
+
+  // Something needed to list this judge's teams couldn't be loaded. Without
+  // this the page would claim the judge has no teams.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [sheetsFailed, setSheetsFailed] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   // Track if this is the first time loading data for this judge
   const isInitialLoadRef = useRef(true);
@@ -193,6 +198,7 @@ export default React.memo(function Judging() {
       requestedMappingsForJudge.current = judge.id;
       fetchScoreSheetsByJudge(judge.id).catch((error) => {
         console.error("Failed to load scoresheet mappings for judge:", error);
+        setSheetsFailed(true);
       });
     }
   }, [judge?.id, mappings, fetchScoreSheetsByJudge]);
@@ -212,14 +218,17 @@ export default React.memo(function Judging() {
    */
   const fetchAllClustersForJudge = useCallback(
     async (judgeId: number, forceRefresh: boolean = false) => {
+      let incomplete = false;
+      const markIncomplete = () => {
+        incomplete = true;
+      };
       try {
         // Refresh contest status before deciding whether a judge may score. Contest
         // state can change while this dashboard is open when an organizer starts,
         // ends, or tabulates a contest.
         const contestStore = useContestStore.getState();
-        await contestStore.fetchAllContests(true).catch(() => {
-          // Silently fail - will show all clusters if contests aren't available.
-        });
+        // If this fails, all clusters are shown and the page offers a retry.
+        await contestStore.fetchAllContests(true).catch(markIncomplete);
 
         // Fetch all clusters for this judge
         const [allClusters] = await Promise.all([
@@ -279,7 +288,11 @@ export default React.memo(function Judging() {
           // -------------------------------------------------------------------
 
           const teamPromises = clustersToShow.map((cluster) =>
-            fetchTeamsByClusterId(cluster.id).catch(() => [])
+            // Always ask the server, so a refresh shows teams added since login.
+            fetchTeamsByClusterId(cluster.id, true).catch(() => {
+              markIncomplete();
+              return useClusterTeamStore.getState().teamsByClusterId[cluster.id] || [];
+            })
           );
           const teamsArrays = await Promise.all(teamPromises);
           const allTeamsForJudge = teamsArrays.flat();
@@ -352,6 +365,7 @@ export default React.memo(function Judging() {
                   error
                 );
                 allTeamsByContest[contestId] = [];
+                markIncomplete();
               }
             })
           );
@@ -456,13 +470,47 @@ export default React.memo(function Judging() {
         }
       } catch (error) {
         console.error("Error fetching teams/clusters for judge:", error);
-        setTeams([]);
+        // Keep any teams already on the page; they are not gone, just not refreshed.
+        incomplete = true;
         isInitialLoadRef.current = false;
         setHasLoaded(true);
       }
+      setLoadFailed(incomplete);
     },
     [fetchAllClustersByJudgeId, setContestsForTeams]
   );
+
+  /** Loads the judge and their teams, and notes when the judge can't be loaded. */
+  const loadDashboard = useCallback(
+    async (judgeId: number, forceRefresh: boolean = false) => {
+      const [judgeResult] = await Promise.allSettled([
+        fetchJudgeById(judgeId),
+        fetchAllClustersForJudge(judgeId, forceRefresh)
+      ]);
+      if (judgeResult.status === "rejected") setLoadFailed(true);
+    },
+    [fetchJudgeById, fetchAllClustersForJudge]
+  );
+
+  const retryLoad = useCallback(async () => {
+    if (!judgeIdNumber) return;
+    setIsRetrying(true);
+    const [, sheetsResult] = await Promise.allSettled([
+      loadDashboard(judgeIdNumber, true),
+      fetchScoreSheetsByJudge(judgeIdNumber)
+    ]);
+    setSheetsFailed(sheetsResult.status === "rejected");
+    setIsRetrying(false);
+  }, [judgeIdNumber, loadDashboard, fetchScoreSheetsByJudge]);
+
+  const showLoadError = loadFailed || sheetsFailed;
+
+  // Try again by itself as soon as the device is back online.
+  useEffect(() => {
+    if (!showLoadError) return;
+    window.addEventListener("online", retryLoad);
+    return () => window.removeEventListener("online", retryLoad);
+  }, [showLoadError, retryLoad]);
 
   // ---------------------------------------------------------------------------
   // High-level loader: reacts to judgeId changes and cache / refetch logic
@@ -493,8 +541,7 @@ export default React.memo(function Judging() {
       const { clearJudge } = useJudgeStore.getState();
       clearJudge();
 
-      fetchJudgeById(judgeIdNumber);
-      fetchAllClustersForJudge(judgeIdNumber);
+      loadDashboard(judgeIdNumber);
     } else {
       // Same judge: try to hydrate from cached teams in store
       const hasCachedTeams = Object.values(teamsByClusterId).some(
@@ -518,8 +565,7 @@ export default React.memo(function Judging() {
         }
       } else if (!hasLoaded) {
         // Nothing cached and not loaded yet → fetch
-        fetchJudgeById(judgeIdNumber);
-        fetchAllClustersForJudge(judgeIdNumber);
+        loadDashboard(judgeIdNumber);
       }
     }
   }, [
@@ -527,8 +573,7 @@ export default React.memo(function Judging() {
     teams.length,
     hasLoaded,
     teamsByClusterId,
-    fetchJudgeById,
-    fetchAllClustersForJudge
+    loadDashboard
   ]);
 
   // ---------------------------------------------------------------------------
@@ -684,7 +729,7 @@ export default React.memo(function Judging() {
         pb: 8,
         backgroundColor: "#fafafa",
         minHeight: "100vh",
-        opacity: fadeIn ? 1 : 0,
+        opacity: fadeIn || !hasLoaded ? 1 : 0,
         transition: "opacity 120ms ease-out",
       }}
     >
@@ -721,26 +766,6 @@ export default React.memo(function Judging() {
       )}
 
       <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3 } }}>
-        {mapClusterToTeamError ? (
-          // -----------------------------------------------------------------
-          // Error state
-          // -----------------------------------------------------------------
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-              minHeight: "200px"
-            }}
-          >
-            <Typography variant="h6" color="error">
-              Error loading judge dashboard. Please refresh the page.
-            </Typography>
-          </Box>
-        ) : (
-          // -----------------------------------------------------------------
-          // Main dashboard content
-          // -----------------------------------------------------------------
           <Box>
             {/* Header: Title + Judge name */}
             <Stack spacing={1} sx={{ mb: 2, mt: 2 }}>
@@ -766,6 +791,31 @@ export default React.memo(function Judging() {
               </Typography>
             </Stack>
 
+            {showLoadError && (
+              <Alert
+                severity="error"
+                sx={{ mb: 2 }}
+                action={
+                  <Button color="inherit" onClick={retryLoad} disabled={isRetrying}>
+                    {isRetrying ? "Trying…" : "Try again"}
+                  </Button>
+                }
+              >
+                {visibleTeamsCount > 0
+                  ? "Some information couldn't be loaded, so this page may be out of date. Check your connection."
+                  : "Your teams couldn't be loaded. Check your connection. Scores you typed are still kept on this device."}
+              </Alert>
+            )}
+
+            {!hasLoaded && !showLoadError && (
+              <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
+                <CircularProgress aria-label="Loading your teams" />
+              </Box>
+            )}
+
+            {/* Hidden, not removed, when nothing could be loaded: the table
+                below reports how many teams it can show. */}
+            <Box sx={{ display: !hasLoaded || (showLoadError && visibleTeamsCount === 0) ? "none" : "block" }}>
             {/* Stats row */}
             <Grid container spacing={2} sx={{ mb: 2 }}>
               <Grid item xs={12} sm={6} md={3}>
@@ -793,7 +843,7 @@ export default React.memo(function Judging() {
                 </Typography>
               </Box>
               <Divider />
-              <Box sx={{ px: 3, pb: 2 }}>
+              <Box sx={{ px: { xs: 1, sm: 3 }, pb: 2 }}>
                 {teams.length > 0 ? (
                   <React.Suspense fallback={
                     <Box sx={{ textAlign: "center", py: 4 }}>
@@ -826,8 +876,8 @@ export default React.memo(function Judging() {
                 ) : null}
               </Box>
             </Box>
+            </Box>
           </Box>
-        )}
       </Container>
     </Box>
   );

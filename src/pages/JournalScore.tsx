@@ -23,7 +23,7 @@ export default function JournalScore() {
 
   useEffect(() => {
     if (parsedTeamId) {
-      fetchTeamById(parsedTeamId);
+      fetchTeamById(parsedTeamId).catch(() => {}); // the name is only a label
     }
   }, [parsedTeamId, fetchTeamById]);
 

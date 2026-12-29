@@ -281,6 +281,22 @@ export default function ChampionshipScoreSheetTable({
   };
 
   /**
+   * The scores and comments to send. A blank score is left out: sending it
+   * would store a 0, and the sheet would then look complete.
+   */
+  const enteredFields = () => {
+    const fields: { [key: string]: number | string } = {};
+    Object.entries(formData).forEach(([questionId, value]) => {
+      const isComment = questionId === "9" || questionId === "18";
+      if (isComment) fields[`field${questionId}`] = value ?? "";
+      else if (value !== undefined && value !== null && value !== "") {
+        fields[`field${questionId}`] = value;
+      }
+    });
+    return fields;
+  };
+
+  /**
    * Save the score sheet (draft)
    */
   const handleSaveScoreSheet = () => {
@@ -292,22 +308,7 @@ export default function ChampionshipScoreSheetTable({
       toast.error("This scoresheet isn't loaded, so nothing was saved.");
       return;
     }
-    const allFields: { [key: string]: number | string } = {};
-    
-    // Add all form data fields (Machine Design, Presentation, Comments)
-    Object.keys(formData).forEach((key) => {
-      const questionId = Number(key);
-      const value = formData[questionId];
-      
-      // Handle different field types
-      if (questionId === 9 || questionId === 18) {
-        // Comment fields - convert null/undefined to empty string
-        allFields[`field${questionId}`] = value !== undefined && value !== null ? value : "";
-      } else {
-        // Score fields - convert null/undefined to 0
-        allFields[`field${questionId}`] = value !== undefined && value !== null ? value : 0;
-      }
-    });
+    const allFields = enteredFields();
 
     // Add penalty fields (mapped to fields 19+)
     // General Penalties: fields 19-25 (7 questions)
@@ -387,22 +388,7 @@ export default function ChampionshipScoreSheetTable({
     }
     setIsSubmitting(true);
     try {
-      const allFields: { [key: string]: number | string } = {};
-      
-      // Add all form data fields (Machine Design, Presentation, Comments)
-      Object.keys(formData).forEach((key) => {
-        const questionId = Number(key);
-        const value = formData[questionId];
-        
-        // Handle different field types
-        if (questionId === 9 || questionId === 18) {
-          // Comment fields - convert null/undefined to empty string
-          allFields[`field${questionId}`] = value !== undefined && value !== null ? value : "";
-        } else {
-          // Score fields - convert null/undefined to 0
-          allFields[`field${questionId}`] = value !== undefined && value !== null ? value : 0;
-        }
-      });
+      const allFields = enteredFields();
 
       // Add penalty fields (mapped to fields 19+)
       // General Penalties: fields 19-25 (7 questions)

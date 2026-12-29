@@ -14,6 +14,7 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 // Router
 // ==============================
 import { useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 
 // ==============================
 // UI Libraries & Theme
@@ -489,8 +490,10 @@ useEffect(() => {
         const openContests = contests.filter((contest: Contest) => contest.is_open === true);
         setAllContests(openContests);
       } catch (error) {
+        // An empty list here would wrongly say the judge has no contests.
         console.error('Error fetching contests for judge:', error);
-        setAllContests([]);
+        toast.error("Your contests couldn't be loaded. Check your connection, then try again.");
+        return;
       }
     }
     setOpenContestDialog(true);
@@ -599,7 +602,8 @@ useEffect(() => {
           break;
       }
     } catch {
-    
+      // editScoreSheetField already shows the error toast.
+      setOpenAreYouSure(false);
     }
   };
 
@@ -679,7 +683,8 @@ useEffect(() => {
               textTransform: "none",
               borderRadius: 2,
               px: { xs: 0.75, sm: 2.25 },
-              py: { xs: 0.4, sm: 0.75 },
+              py: 0.75,
+              minHeight: { xs: 44, lg: 0 },
               bgcolor: isPreliminary ? theme.palette.grey[600] : theme.palette.success.main,
               color: isPreliminary ? theme.palette.grey[300] : "white",
               "&:hover": { 
@@ -692,10 +697,9 @@ useEffect(() => {
                 opacity: 0.7,
                 cursor: "not-allowed",
               },
-              fontSize: { xs: "0.65rem", sm: "0.875rem" },
+              fontSize: "0.875rem",
               fontWeight: 600,
               minWidth: { xs: "100px", sm: "auto" },
-              maxWidth: { xs: "150px", sm: "none" },
               width: { xs: "100%", sm: "auto" },
               opacity: isPreliminary ? 0.7 : 1,
               pointerEvents: isPreliminary ? "none" : "auto",
@@ -713,7 +717,8 @@ useEffect(() => {
               textTransform: "none",
               borderRadius: 2,
               px: { xs: 0.75, sm: 2.25 },
-              py: { xs: 0.4, sm: 0.75 },
+              py: 0.75,
+              minHeight: { xs: 44, lg: 0 },
               bgcolor: isPreliminary ? theme.palette.grey[600] : theme.palette.grey[500],
               color: isPreliminary ? theme.palette.grey[300] : "white",
               "&:hover": { 
@@ -726,10 +731,9 @@ useEffect(() => {
                 opacity: 0.7,
                 cursor: "not-allowed",
               },
-              fontSize: { xs: "0.65rem", sm: "0.875rem" },
+              fontSize: "0.875rem",
               fontWeight: 600,
               minWidth: { xs: "100px", sm: "auto" },
-              maxWidth: { xs: "150px", sm: "none" },
               width: { xs: "100%", sm: "auto" },
               opacity: isPreliminary ? 0.7 : 1,
               pointerEvents: isPreliminary ? "none" : "auto",
@@ -775,7 +779,8 @@ useEffect(() => {
           width: "auto",
           height: "auto",
           mx: "auto",
-          p: 3,
+          px: { xs: 0, sm: 3 },
+          py: { xs: 2, sm: 3 },
           bgcolor: "#ffffffff",
           mb: 3,
           borderRadius: 3,
@@ -806,7 +811,7 @@ useEffect(() => {
               color: theme.palette.common.white,
               "&:hover": { bgcolor: theme.palette.success.dark },
               width: { xs: "100%", sm: 220 },
-              height: { xs: 40, sm: 44 },
+              height: 44,
               fontSize: { xs: "0.9rem", sm: "1rem" },
               fontWeight: 600,
             }}
@@ -826,7 +831,7 @@ useEffect(() => {
               color: theme.palette.common.white,
               "&:hover": { bgcolor: theme.palette.success.dark },
               width: { xs: "100%", sm: 220 },
-              height: { xs: 40, sm: 44 },
+              height: 44,
               fontSize: { xs: "0.9rem", sm: "1rem" },
               fontWeight: 600,
             }}
@@ -909,8 +914,8 @@ useEffect(() => {
                         mr: 1,
                         fontWeight: 600,
                         fontFamily: t.typography.h1.fontFamily,
-                        width: { xs: "60%", sm: "50%", md: "45%" }, 
-                        minWidth: { xs: 200, sm: 250, md: 300 },
+                        width: "100%",
+                        overflowWrap: "anywhere",
                         verticalAlign: "top",
                         alignItems: "flex-start"
                       })}
@@ -919,7 +924,7 @@ useEffect(() => {
                         display: "flex", 
                         alignItems: "center", 
                         gap: { xs: 0.5, sm: 1 },
-                        flexWrap: { xs: "wrap", sm: "nowrap" },
+                        flexWrap: "wrap",
                         width: "100%",
                         justifyContent: { xs: "flex-start", sm: "flex-start" }
                       }}>
@@ -928,7 +933,7 @@ useEffect(() => {
                           sx={{ 
                             fontWeight: 600,
                             fontSize: { xs: "0.85rem", sm: "1rem" },
-                            flex: { xs: "1 1 100%", sm: "0 0 auto" },
+                            flex: { xs: "1 1 100%", sm: "0 1 auto" },
                             minWidth: 0,
                             textAlign: "left"
                           }}

@@ -21,7 +21,7 @@ export default function ChampionshipScore() {
 
   useEffect(() => {
     if (parsedTeamId) {
-      fetchTeamById(parsedTeamId);
+      fetchTeamById(parsedTeamId).catch(() => {}); // the name is only a label
     }
   }, [teamId, fetchTeamById]);
 

@@ -84,7 +84,8 @@ export const useMapScoreSheetStore = create<MapScoreSheetState>()(
         set({ isLoadingMapScoreSheet: true });
         try {
           const response = await api.get(
-            `/api/mapping/scoreSheet/getSheetsByJudge/${judgeId}/`
+            `/api/mapping/scoreSheet/getSheetsByJudge/${judgeId}/`,
+            { timeout: 30000 }
           );
 
           const fetchedMappings: Record<
@@ -173,7 +174,8 @@ export const useMapScoreSheetStore = create<MapScoreSheetState>()(
         set({ isLoadingMapScoreSheet: true });
         try {
           const response = await api.get(
-            `/api/mapping/scoreSheet/getByTeamJudge/${sheetType}/${judgeId}/${teamId}/`
+            `/api/mapping/scoreSheet/getByTeamJudge/${sheetType}/${judgeId}/${teamId}/`,
+            { timeout: 30000 }
           );
           const fetchedScoreSheetId = response.data.ScoreSheet.id;
           set({ scoreSheetId: fetchedScoreSheetId });

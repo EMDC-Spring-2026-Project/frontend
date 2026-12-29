@@ -55,7 +55,7 @@ export default function ContestTable({
           aria-label="contest table"
           aria-busy={isLoading}
           sx={{
-            minWidth: 480,
+            minWidth: { xs: 0, sm: 480 },
             "& th:first-of-type, & td:first-of-type": { pl: 1 },
           }}
         >
@@ -113,7 +113,7 @@ export default function ContestTable({
                   }}
                 >
                   <TableCell>{row.name}</TableCell>
-                  <TableCell>{row.date}</TableCell>
+                  <TableCell sx={{ whiteSpace: "nowrap" }}>{row.date}</TableCell>
                   <TableCell
                     sx={{
                       color:

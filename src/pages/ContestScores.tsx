@@ -406,7 +406,7 @@ export default function ContestScores() {
       <Container
         maxWidth="lg"
         sx={{
-          px: { xs: 3, sm: 5 },
+          px: { xs: 2, sm: 5 },
           mt: 2,
           mb: 2,
         }}
@@ -529,7 +529,7 @@ export default function ContestScores() {
         <Container
           maxWidth="lg"
           sx={{
-            px: { xs: 3, sm: 5 },
+            px: { xs: 2, sm: 5 },
             pt: { xs: 1, sm: 1 },
             pb: { xs: 3, sm: 4 },
             mb: 5,
@@ -578,7 +578,7 @@ export default function ContestScores() {
         <Container
           maxWidth="lg"
           sx={{
-            px: { xs: 3, sm: 5 },
+            px: { xs: 2, sm: 5 },
             pt: { xs: 1, sm: 1 },
             pb: { xs: 3, sm: 4 },
             mb: 5,
@@ -641,7 +641,7 @@ export default function ContestScores() {
         <Container
           maxWidth="lg"
           sx={{
-            px: { xs: 3, sm: 5 },
+            px: { xs: 2, sm: 5 },
             pt: { xs: 1, sm: 1 },
             pb: { xs: 3, sm: 4 },
             mb: 5,
@@ -670,7 +670,7 @@ export default function ContestScores() {
         <Container
           maxWidth="lg"
           sx={{
-            px: { xs: 3, sm: 5 },
+            px: { xs: 2, sm: 5 },
             pt: { xs: 1, sm: 1 },
             pb: { xs: 3, sm: 4 },
             mb: 5,

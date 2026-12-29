@@ -105,8 +105,8 @@ export function PenaltyField({
               sx={{
                 padding: "0 !important",
                 minWidth: 20,
-                width: 30,
-                height: 30,
+                width: { xs: 44, sm: 30 },
+                height: { xs: 44, sm: 30 },
                 ml: 2,
               }}
               variant="contained"
@@ -129,8 +129,8 @@ export function PenaltyField({
               sx={{
                 padding: "0 !important",
                 minWidth: 20,
-                width: 30,
-                height: 30,
+                width: { xs: 44, sm: 30 },
+                height: { xs: 44, sm: 30 },
                 ml: 2,
               }}
               variant="contained"

@@ -88,7 +88,7 @@ export default function MultiTeamScoreSheet({
   const navigate = useNavigate();
 
   const muiTheme = useMuiTheme();
-  const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down("lg"));
 
   // Tracks expand/collapse state per question row
   const [openRows, setOpenRows] = React.useState<{ [key: number]: boolean }>(
@@ -923,9 +923,7 @@ export default function MultiTeamScoreSheet({
                                 sx={{
                                   fontSize: "0.75rem",
                                   fontWeight: 600,
-                                  whiteSpace: "nowrap",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
+                                  overflowWrap: "anywhere",
                                 }}
                                 title={team.name}
                               >
@@ -1034,7 +1032,7 @@ export default function MultiTeamScoreSheet({
               sx={{
                 borderRadius: 2,
                 border: `1px solid ${theme.palette.grey[200]}`,
-                overflow: { xs: "auto", sm: "hidden" },
+                overflow: "auto",
                 width: "100%",
                 "&::-webkit-scrollbar": {
                   height: "8px",
@@ -1100,9 +1098,7 @@ export default function MultiTeamScoreSheet({
                           sx={{
                             fontSize: { xs: "0.75rem", sm: "0.9375rem" },
                             fontWeight: 600,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
+                            overflowWrap: "anywhere",
                           }}
                           title={team.name}
                         >

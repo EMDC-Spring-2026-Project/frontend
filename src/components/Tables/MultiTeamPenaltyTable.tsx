@@ -66,7 +66,7 @@ export default function MultiTeamPenaltyTable({
   contestId,
 }: IMultiTeamPenaltyTableProps) {
   const muiTheme = useMuiTheme();
-  const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down("lg"));
 
   // Tracks expand/collapse state per penalty category
   const [openRows, setOpenRows] = React.useState<{ [key: string]: boolean }>(
@@ -720,10 +720,7 @@ export default function MultiTeamPenaltyTable({
                                     sx={{
                                       fontSize: "0.75rem",
                                       fontWeight: 500,
-                                      whiteSpace: "nowrap",
-                                      overflow: "hidden",
-                                      textOverflow: "ellipsis",
-                                      maxWidth: "55%",
+                                      overflowWrap: "anywhere",
                                     }}
                                     title={team.name}
                                   >
@@ -818,7 +815,7 @@ export default function MultiTeamPenaltyTable({
               sx={{
                 borderRadius: 2,
                 border: `1px solid ${theme.palette.grey[200]}`,
-                overflow: { xs: "auto", sm: "hidden" },
+                overflow: "auto",
                 width: "100%",
                 "&::-webkit-scrollbar": {
                   height: "8px",
